@@ -3,11 +3,8 @@
   "version": "2.0.0",
   "private": true,
   "description": "Kasir Toko Sembako — POS web app with Supabase & Vercel Serverless API",
-  "engines": {
-    "node": ">=18.0.0"
-  },
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
+    "start": "node scripts/dev-server.js",
+    "dev": "node scripts/dev-server.js"
   }
 }

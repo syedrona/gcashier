@@ -4,9 +4,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+const ROOT = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+
 // Muat .env.local dan .env untuk pengembangan lokal (tanpa library)
 for (const file of ['.env.local', '.env']) {
-  const full = path.join(__dirname, file);
+  const full = path.join(ROOT, file);
   if (!fs.existsSync(full)) continue;
   for (const line of fs.readFileSync(full, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
@@ -20,12 +23,12 @@ for (const file of ['.env.local', '.env']) {
 }
 
 const API_ROUTES = {
-  '/api/auth': require('./api/auth'),
-  '/api/products': require('./api/products'),
-  '/api/checkout': require('./api/checkout'),
-  '/api/history': require('./api/history'),
-  '/api/users': require('./api/users'),
-  '/api/settings': require('./api/settings'),
+  '/api/auth': require('../api/auth'),
+  '/api/products': require('../api/products'),
+  '/api/checkout': require('../api/checkout'),
+  '/api/history': require('../api/history'),
+  '/api/users': require('../api/users'),
+  '/api/settings': require('../api/settings'),
 };
 
 const STATIC_FILES = {
@@ -54,7 +57,7 @@ const server = http.createServer((req, res) => {
 
   const asset = STATIC_FILES[pathname];
   if (asset && (req.method === 'GET' || req.method === 'HEAD')) {
-    fs.readFile(path.join(__dirname, asset.file), (err, data) => {
+    fs.readFile(path.join(PUBLIC_DIR, asset.file), (err, data) => {
       if (err) {
         res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Internal server error');
