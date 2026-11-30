@@ -10,12 +10,19 @@ module.exports = async function handler(req, res) {
 
     const user = await auth.requireAuth(req, res);
     if (!user) return;
+    if (user.role !== 'kasir') {
+      return sendJson(res, 403, { error: 'Transaksi penjualan hanya dapat dilakukan oleh akun Kasir.' });
+    }
 
     const body = await readBody(req);
     const cash = Math.floor(Number(body.cash) || 0);
     const rawItems = Array.isArray(body.items) ? body.items : [];
     const items = rawItems
-      .map((i) => ({ id: String(i.id || '').trim(), qty: Math.floor(Number(i.qty) || 0) }))
+      .map((i) => ({
+        id: String(i.id || '').trim(),
+        unitId: i.unitId ? String(i.unitId).trim() : null,
+        qty: Math.floor(Number(i.qty) || 0),
+      }))
       .filter((i) => i.id && i.qty > 0);
 
     if (!items.length) return sendJson(res, 400, { error: 'Keranjang masih kosong' });

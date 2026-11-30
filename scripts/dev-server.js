@@ -29,6 +29,7 @@ const API_ROUTES = {
   '/api/history': require('../api/history'),
   '/api/users': require('../api/users'),
   '/api/settings': require('../api/settings'),
+  '/api/logs': require('../api/logs'),
 };
 
 const STATIC_FILES = {
@@ -36,6 +37,7 @@ const STATIC_FILES = {
   '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8' },
   '/style.css': { file: 'style.css', type: 'text/css; charset=utf-8' },
   '/app.js': { file: 'app.js', type: 'application/javascript; charset=utf-8' },
+  '/logo.png': { file: 'logo.png', type: 'image/png' },
 };
 
 const PORT = Number(process.env.PORT) || 4173;

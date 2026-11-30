@@ -17,7 +17,7 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 200, { products });
     }
 
-    // Semua mutasi produk & stok khusus Admin
+    // Semua mutasi produk, stok & satuan khusus Admin
     const admin = await auth.requireAdmin(req, res);
     if (!admin) return;
 
@@ -27,20 +27,151 @@ module.exports = async function handler(req, res) {
       if (body.action === 'reset') {
         await sb.remove('products', 'id=not.is.null');
         await sb.insert('products', DEFAULT_PRODUCTS);
+        await sb.insert(
+          'product_units',
+          DEFAULT_PRODUCTS.map((p) => ({
+            id: `pu_${p.id}_base`,
+            product_id: p.id,
+            unit: p.unit,
+            price: p.price,
+            conversion: 1,
+            is_base: true,
+            sort_order: 0,
+          }))
+        );
         const products = await sb.getProducts();
         return sendJson(res, 200, { products });
       }
 
       if (body.action === 'restock') {
         const id = String(body.id || '').trim();
+        const unitId = body.unitId ? String(body.unitId).trim() : null;
         const add = Math.floor(Number(body.add) || 0);
         if (!id || add <= 0) return sendJson(res, 400, { error: 'Masukkan jumlah stok lebih dari 0' });
+
         const rows = await sb.select('products', `id=eq.${encodeURIComponent(id)}&select=id,name,stock`);
         if (!rows || !rows.length) return sendJson(res, 404, { error: 'Produk tidak ditemukan' });
-        const nextStock = Math.max(0, Number(rows[0].stock) + add);
-        const updated = await sb.update('products', `id=eq.${encodeURIComponent(id)}`, { stock: nextStock });
+
+        let conversion = 1;
+        if (unitId) {
+          const urows = await sb.select(
+            'product_units',
+            `id=eq.${encodeURIComponent(unitId)}&product_id=eq.${encodeURIComponent(id)}&select=id,conversion`
+          );
+          if (urows && urows.length) conversion = Math.max(1, Number(urows[0].conversion) || 1);
+        }
+
+        const addBase = add * conversion;
+        const nextStock = Math.max(0, Number(rows[0].stock) + addBase);
+        await sb.update('products', `id=eq.${encodeURIComponent(id)}`, { stock: nextStock });
         const products = await sb.getProducts();
-        return sendJson(res, 200, { product: updated[0], products });
+        return sendJson(res, 200, { products, addedBase: addBase, nextStock });
+      }
+
+      if (body.action === 'add_unit') {
+        const productId = String(body.productId || '').trim();
+        const unit = String(body.unit || '').trim();
+        const price = Math.floor(Number(body.price) || 0);
+        const conversion = Math.floor(Number(body.conversion) || 0);
+        if (!productId || !unit || price <= 0 || conversion < 1) {
+          return sendJson(res, 400, { error: 'Lengkapi nama satuan, isi per satuan (≥ 1), dan harga (> 0)' });
+        }
+
+        const prows = await sb.select('products', `id=eq.${encodeURIComponent(productId)}&select=id,stock`);
+        if (!prows || !prows.length) return sendJson(res, 404, { error: 'Produk induk tidak ditemukan' });
+
+        const existingUnits = await sb.select(
+          'product_units',
+          `product_id=eq.${encodeURIComponent(productId)}&select=id,sort_order`
+        );
+        const maxOrder = (existingUnits || []).reduce((m, u) => Math.max(m, Number(u.sort_order) || 0), 0);
+
+        await sb.insert('product_units', [{
+          id: uid('pu_'),
+          product_id: productId,
+          unit,
+          price,
+          conversion,
+          is_base: false,
+          sort_order: maxOrder + 1,
+        }]);
+
+        // Jika pengguna sekaligus mengisi stok target untuk satuan baru ini
+        if (body.stock !== undefined && body.stock !== '' && body.stock !== null) {
+          const targetUnitStock = Math.floor(Number(body.stock));
+          if (Number.isFinite(targetUnitStock) && targetUnitStock >= 0) {
+            await sb.update('products', `id=eq.${encodeURIComponent(productId)}`, {
+              stock: targetUnitStock * conversion,
+            });
+          }
+        }
+
+        const products = await sb.getProducts();
+        return sendJson(res, 201, { products });
+      }
+
+      if (body.action === 'update_unit') {
+        const unitId = String(body.unitId || '').trim();
+        if (!unitId) return sendJson(res, 400, { error: 'ID satuan wajib diisi' });
+
+        const urows = await sb.select(
+          'product_units',
+          `id=eq.${encodeURIComponent(unitId)}&select=id,product_id,unit,price,conversion,is_base`
+        );
+        if (!urows || !urows.length) return sendJson(res, 404, { error: 'Satuan tidak ditemukan' });
+        const cur = urows[0];
+
+        const unitPatch = {};
+        if (body.unit !== undefined) {
+          const u = String(body.unit).trim();
+          if (!cur.is_base && !u) return sendJson(res, 400, { error: 'Nama satuan tidak boleh kosong' });
+          unitPatch.unit = u;
+        }
+        if (body.price !== undefined) {
+          const price = Math.floor(Number(body.price) || 0);
+          if (price <= 0) return sendJson(res, 400, { error: 'Harga harus lebih dari 0' });
+          unitPatch.price = price;
+        }
+        let nextConv = Number(cur.conversion) || 1;
+        if (body.conversion !== undefined && !cur.is_base) {
+          const conv = Math.floor(Number(body.conversion) || 0);
+          if (conv < 1) return sendJson(res, 400, { error: 'Isi per satuan minimal 1' });
+          unitPatch.conversion = conv;
+          nextConv = conv;
+        }
+
+        if (Object.keys(unitPatch).length) {
+          await sb.update('product_units', `id=eq.${encodeURIComponent(unitId)}`, unitPatch);
+        }
+
+        // Sinkronisasi ke produk induk jika satuan dasar diubah atau stok satuan diubah
+        const prodPatch = {};
+        if (cur.is_base) {
+          if (unitPatch.unit !== undefined) prodPatch.unit = unitPatch.unit;
+          if (unitPatch.price !== undefined) prodPatch.price = unitPatch.price;
+        }
+        if (body.stock !== undefined) {
+          const st = Math.floor(Number(body.stock));
+          if (!Number.isFinite(st) || st < 0) return sendJson(res, 400, { error: 'Stok tidak valid' });
+          prodPatch.stock = st * nextConv;
+        }
+        if (Object.keys(prodPatch).length) {
+          await sb.update('products', `id=eq.${encodeURIComponent(cur.product_id)}`, prodPatch);
+        }
+
+        const products = await sb.getProducts();
+        return sendJson(res, 200, { products });
+      }
+
+      if (body.action === 'delete_unit') {
+        const unitId = String(body.unitId || '').trim();
+        if (!unitId) return sendJson(res, 400, { error: 'ID satuan wajib diisi' });
+        const urows = await sb.select('product_units', `id=eq.${encodeURIComponent(unitId)}&select=id,is_base`);
+        if (!urows || !urows.length) return sendJson(res, 404, { error: 'Satuan tidak ditemukan' });
+        if (urows[0].is_base) return sendJson(res, 400, { error: 'Satuan dasar tidak dapat dihapus terpisah' });
+        await sb.remove('product_units', `id=eq.${encodeURIComponent(unitId)}`);
+        const products = await sb.getProducts();
+        return sendJson(res, 200, { products });
       }
 
       // Tambah produk baru
@@ -53,8 +184,9 @@ module.exports = async function handler(req, res) {
 
       const existing = await sb.getProducts();
       const maxOrder = existing.reduce((m, p) => Math.max(m, Number(p.sort_order) || 0), 0);
+      const pid = uid('p');
       const created = await sb.insert('products', [{
-        id: uid('p'),
+        id: pid,
         name,
         unit,
         category,
@@ -62,6 +194,16 @@ module.exports = async function handler(req, res) {
         stock,
         sort_order: maxOrder + 1,
       }]);
+      await sb.insert('product_units', [{
+        id: `pu_${pid}_base`,
+        product_id: pid,
+        unit,
+        price,
+        conversion: 1,
+        is_base: true,
+        sort_order: 0,
+      }]);
+
       const products = await sb.getProducts();
       return sendJson(res, 201, { product: created[0], products });
     }
@@ -93,6 +235,15 @@ module.exports = async function handler(req, res) {
 
       const updated = await sb.update('products', `id=eq.${encodeURIComponent(id)}`, patch);
       if (!updated || !updated.length) return sendJson(res, 404, { error: 'Produk tidak ditemukan' });
+
+      // Sinkronkan perubahan unit/harga satuan dasar di product_units
+      if (patch.unit !== undefined || patch.price !== undefined) {
+        const basePatch = {};
+        if (patch.unit !== undefined) basePatch.unit = patch.unit;
+        if (patch.price !== undefined) basePatch.price = patch.price;
+        await sb.update('product_units', `product_id=eq.${encodeURIComponent(id)}&is_base=eq.true`, basePatch);
+      }
+
       const products = await sb.getProducts();
       return sendJson(res, 200, { product: updated[0], products });
     }

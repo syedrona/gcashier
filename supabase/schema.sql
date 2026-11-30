@@ -1,5 +1,5 @@
 -- =====================================================================
--- Kasir Toko Sembako (gcashier) — Skema Database Supabase (PostgreSQL)
+-- Kasir Toko Sembako Budi Mulya (gcashier) — Skema Database Supabase
 -- Jalankan file ini 1x di Supabase Dashboard -> SQL Editor -> Run.
 -- Aman dijalankan ulang (idempotent).
 -- =====================================================================
@@ -17,7 +17,7 @@ create table if not exists public.app_users (
 create unique index if not exists app_users_username_lower_uidx
   on public.app_users (lower(username));
 
--- 2. Tabel Produk & Stok
+-- 2. Tabel Produk (stok disimpan dalam satuan dasar)
 create table if not exists public.products (
   id text primary key,
   name text not null,
@@ -29,7 +29,22 @@ create table if not exists public.products (
   created_at timestamptz not null default now()
 );
 
--- 3. Tabel Pengaturan Toko (1 baris singleton id = 1)
+-- 3. Tabel Satuan Terhubung per Produk (mis. bungkus isi 1, kardus isi 20)
+create table if not exists public.product_units (
+  id text primary key,
+  product_id text not null references public.products(id) on delete cascade,
+  unit text not null default '',
+  price integer not null check (price > 0),
+  conversion integer not null default 1 check (conversion >= 1),
+  is_base boolean not null default false,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists product_units_product_id_idx
+  on public.product_units (product_id);
+
+-- 4. Tabel Pengaturan Toko (1 baris singleton id = 1)
 create table if not exists public.store_settings (
   id smallint primary key default 1 check (id = 1),
   name text not null,
@@ -39,13 +54,13 @@ create table if not exists public.store_settings (
   updated_at timestamptz not null default now()
 );
 
--- 4. Tabel Counter Nomor Struk Harian
+-- 5. Tabel Counter Nomor Struk Harian
 create table if not exists public.invoice_counters (
   day text primary key,
   seq integer not null default 0
 );
 
--- 5. Tabel Riwayat Transaksi
+-- 6. Tabel Riwayat Transaksi
 create table if not exists public.transactions (
   no text primary key,
   created_at timestamptz not null default now(),
@@ -63,19 +78,36 @@ create table if not exists public.transactions (
 create index if not exists transactions_created_at_idx
   on public.transactions (created_at desc);
 
+-- 7. Tabel Log Login (khusus Admin)
+create table if not exists public.login_logs (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  user_id text,
+  username text not null,
+  name text not null default '',
+  role text not null default '',
+  event text not null check (event in ('login_success', 'login_failed', 'logout')),
+  ip text not null default '',
+  user_agent text not null default ''
+);
+
+create index if not exists login_logs_created_at_idx
+  on public.login_logs (created_at desc);
+
 -- =====================================================================
 -- Row Level Security (RLS)
--- Aktifkan RLS tanpa policy publik: hanya server Vercel dengan
--- SUPABASE_SECRET_KEY (service_role) yang dapat membaca/menulis data.
+-- Hanya server Vercel dengan SUPABASE_SECRET_KEY (service_role) yang mengakses data.
 -- =====================================================================
 alter table public.app_users enable row level security;
 alter table public.products enable row level security;
+alter table public.product_units enable row level security;
 alter table public.store_settings enable row level security;
 alter table public.invoice_counters enable row level security;
 alter table public.transactions enable row level security;
+alter table public.login_logs enable row level security;
 
 -- =====================================================================
--- RPC Atomik: Checkout (validasi & kurangi stok, nomor struk harian, simpan transaksi)
+-- RPC Atomik: Checkout (mendukung multi-satuan terhubung)
 -- =====================================================================
 create or replace function public.rpc_checkout(
   p_cashier text,
@@ -89,8 +121,10 @@ security invoker
 set search_path = public
 as $$
 declare
-  v_req record;
+  v_prod_lock record;
+  v_line record;
   v_prod public.products%rowtype;
+  v_unit public.product_units%rowtype;
   v_items jsonb := '[]'::jsonb;
   v_total integer := 0;
   v_line_total integer;
@@ -99,53 +133,123 @@ declare
   v_seq integer;
   v_no text;
   v_tx public.transactions%rowtype;
+  v_resolved jsonb := '[]'::jsonb;
+  v_needed integer;
+  v_elem jsonb;
+  v_pid text;
+  v_uid text;
+  v_qty integer;
+  v_idx integer := 0;
 begin
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
     raise exception 'EMPTY_CART';
   end if;
 
-  -- Agregasi item berdasarkan id dan kunci baris produk secara terurut (hindari deadlock)
-  for v_req in
-    select
-      elem->>'id' as id,
-      sum((elem->>'qty')::integer)::integer as qty
-    from jsonb_array_elements(p_items) as elem
-    group by elem->>'id'
-    order by elem->>'id'
+  for v_elem in select * from jsonb_array_elements(p_items)
   loop
-    if v_req.id is null or v_req.qty is null or v_req.qty <= 0 then
+    v_idx := v_idx + 1;
+    v_pid := nullif(trim(coalesce(v_elem->>'id', '')), '');
+    v_uid := nullif(trim(coalesce(v_elem->>'unitId', '')), '');
+    v_qty := coalesce((v_elem->>'qty')::integer, 0);
+
+    if v_pid is null or v_qty <= 0 then
       raise exception 'INVALID_ITEM';
     end if;
 
+    if v_uid is not null then
+      select * into v_unit
+      from public.product_units
+      where id = v_uid and product_id = v_pid;
+      if not found then
+        raise exception 'UNIT_NOT_FOUND:%', v_uid;
+      end if;
+    else
+      select * into v_unit
+      from public.product_units
+      where product_id = v_pid
+      order by is_base desc, sort_order asc, id asc
+      limit 1;
+      if not found then
+        select * into v_prod from public.products where id = v_pid;
+        if not found then
+          raise exception 'PRODUCT_NOT_FOUND:%', v_pid;
+        end if;
+        v_unit.id := 'pu_' || v_prod.id || '_base';
+        v_unit.product_id := v_prod.id;
+        v_unit.unit := v_prod.unit;
+        v_unit.price := v_prod.price;
+        v_unit.conversion := 1;
+      end if;
+    end if;
+
+    v_resolved := v_resolved || jsonb_build_array(jsonb_build_object(
+      'ord', v_idx,
+      'product_id', v_pid,
+      'unit_id', v_unit.id,
+      'unit', v_unit.unit,
+      'price', v_unit.price,
+      'conversion', v_unit.conversion,
+      'qty', v_qty
+    ));
+  end loop;
+
+  for v_prod_lock in
+    select
+      elem->>'product_id' as product_id,
+      sum((elem->>'qty')::integer * (elem->>'conversion')::integer)::integer as base_needed
+    from jsonb_array_elements(v_resolved) as elem
+    group by elem->>'product_id'
+    order by elem->>'product_id'
+  loop
     select * into v_prod
     from public.products
-    where id = v_req.id
+    where id = v_prod_lock.product_id
     for update;
 
     if not found then
-      raise exception 'PRODUCT_NOT_FOUND:%', v_req.id;
+      raise exception 'PRODUCT_NOT_FOUND:%', v_prod_lock.product_id;
     end if;
 
-    if v_prod.stock < v_req.qty then
+    v_needed := v_prod_lock.base_needed;
+    if v_prod.stock < v_needed then
       raise exception 'INSUFFICIENT_STOCK:%:%', v_prod.name, v_prod.stock;
     end if;
 
     update public.products
-    set stock = stock - v_req.qty
+    set stock = stock - v_needed
     where id = v_prod.id;
+  end loop;
 
-    v_line_total := v_prod.price * v_req.qty;
+  for v_line in
+    select
+      elem->>'product_id' as product_id,
+      elem->>'unit_id' as unit_id,
+      elem->>'unit' as unit,
+      (elem->>'price')::integer as price,
+      (elem->>'conversion')::integer as conversion,
+      sum((elem->>'qty')::integer)::integer as qty,
+      min((elem->>'ord')::integer) as first_ord
+    from jsonb_array_elements(v_resolved) as elem
+    group by elem->>'product_id', elem->>'unit_id', elem->>'unit', (elem->>'price')::integer, (elem->>'conversion')::integer
+    order by first_ord asc
+  loop
+    select * into v_prod from public.products where id = v_line.product_id;
+    v_line_total := v_line.price * v_line.qty;
     v_total := v_total + v_line_total;
     v_display_name := case
-      when coalesce(v_prod.unit, '') <> '' then v_prod.name || ' ' || replace(v_prod.unit, ' ', chr(160))
+      when coalesce(v_line.unit, '') <> '' then v_prod.name || ' ' || replace(v_line.unit, ' ', chr(160))
       else v_prod.name
     end;
 
     v_items := v_items || jsonb_build_array(jsonb_build_object(
       'id', v_prod.id,
+      'unitId', v_line.unit_id,
+      'productName', v_prod.name,
+      'unit', coalesce(v_line.unit, ''),
+      'conversion', v_line.conversion,
       'name', v_display_name,
-      'qty', v_req.qty,
-      'price', v_prod.price,
+      'qty', v_line.qty,
+      'price', v_line.price,
       'total', v_line_total
     ));
   end loop;
@@ -195,7 +299,7 @@ end;
 $$;
 
 -- =====================================================================
--- RPC Atomik: Batalkan Transaksi (void + kembalikan stok)
+-- RPC Atomik: Void Transaksi (kembalikan stok sesuai konversi satuan)
 -- =====================================================================
 create or replace function public.rpc_void_transaction(
   p_no text,
@@ -210,6 +314,7 @@ declare
   v_tx public.transactions%rowtype;
   v_item jsonb;
   v_qty integer;
+  v_conv integer;
   v_pid text;
 begin
   select * into v_tx
@@ -237,9 +342,10 @@ begin
   loop
     v_pid := v_item->>'id';
     v_qty := coalesce((v_item->>'qty')::integer, 0);
+    v_conv := greatest(1, coalesce((v_item->>'conversion')::integer, 1));
     if v_pid is not null and v_qty > 0 then
       update public.products
-      set stock = stock + v_qty
+      set stock = stock + (v_qty * v_conv)
       where id = v_pid;
     end if;
   end loop;
@@ -267,9 +373,7 @@ revoke all on function public.rpc_void_transaction(text, text) from public, anon
 grant execute on function public.rpc_void_transaction(text, text) to service_role;
 
 -- =====================================================================
--- Seed Data Awal (hanya disisipkan jika belum ada)
--- Password bawaan: Admin = 789789 | Sabrina, Puput, Lilik = 123456
--- (Otomatis ditingkatkan ke salted scrypt saat login pertama)
+-- Seed Data Awal
 -- =====================================================================
 insert into public.app_users (id, username, name, role, password_hash) values
   ('u1', 'Admin',   'Admin',   'admin', 'a90c9e0ab83dd07211535d6df16f0fce339ca973e6a19736b4923d9ff471c436'),
@@ -279,7 +383,7 @@ insert into public.app_users (id, username, name, role, password_hash) values
 on conflict (id) do nothing;
 
 insert into public.store_settings (id, name, address, phone, note) values
-  (1, 'Toko Sembako Berkah', 'Jl. Pasar Baru No. 12, Bandung', '0812-3456-7890', 'Barang yang sudah dibeli tidak dapat ditukar atau dikembalikan.')
+  (1, 'Toko Sembako Budi Mulya', 'Jl. Pasar Baru No. 12, Bandung', '0812-3456-7890', 'Barang yang sudah dibeli tidak dapat ditukar atau dikembalikan.')
 on conflict (id) do nothing;
 
 insert into public.products (id, name, unit, category, price, stock, sort_order) values
@@ -303,4 +407,9 @@ insert into public.products (id, name, unit, category, price, stock, sort_order)
   ('p18', 'Sarden Kaleng',     '425 g',     'Instan & Kaleng', 23000,  5, 18),
   ('p19', 'Sabun Cuci Piring', '800 ml',    'Rumah Tangga',    16000, 15, 19),
   ('p20', 'Deterjen Bubuk',    '800 g',     'Rumah Tangga',    22000,  4, 20)
+on conflict (id) do nothing;
+
+insert into public.product_units (id, product_id, unit, price, conversion, is_base, sort_order)
+select 'pu_' || p.id || '_base', p.id, p.unit, p.price, 1, true, 0
+from public.products p
 on conflict (id) do nothing;

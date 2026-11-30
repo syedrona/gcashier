@@ -3,7 +3,7 @@
 const sb = require('../lib/supabase');
 const auth = require('../lib/auth');
 const { DEFAULT_SETTINGS } = require('../lib/defaults');
-const { sendJson, readBody, handleError } = require('../lib/http');
+const { sendJson, readBody, getClientMeta, handleError } = require('../lib/http');
 
 module.exports = async function handler(req, res) {
   try {
@@ -33,8 +33,20 @@ module.exports = async function handler(req, res) {
 
     if (req.method === 'POST') {
       const body = await readBody(req);
+      const meta = getClientMeta(req);
 
       if (body.action === 'logout') {
+        const active = await auth.getSessionUser(req).catch(() => null);
+        if (active) {
+          await sb.recordLoginLog({
+            userId: active.id,
+            username: active.username,
+            name: active.name,
+            role: active.role,
+            event: 'logout',
+            ...meta,
+          });
+        }
         auth.clearSessionCookie(req, res);
         return sendJson(res, 200, { ok: true });
       }
@@ -50,10 +62,17 @@ module.exports = async function handler(req, res) {
       const check = match ? auth.verifyPassword(password, match.password_hash) : { ok: false, needsUpgrade: false };
 
       if (!match || !check.ok) {
+        await sb.recordLoginLog({
+          userId: match ? match.id : null,
+          username: match ? match.username : username,
+          name: match ? match.name : '',
+          role: match ? match.role : '',
+          event: 'login_failed',
+          ...meta,
+        });
         return sendJson(res, 401, { error: 'Nama pengguna atau kata sandi salah.' });
       }
 
-      // Tingkatkan hash SHA-256 seed awal menjadi salted scrypt secara otomatis
       if (check.needsUpgrade) {
         await sb.update('app_users', `id=eq.${encodeURIComponent(match.id)}`, {
           password_hash: auth.hashPassword(password),
@@ -62,6 +81,15 @@ module.exports = async function handler(req, res) {
 
       const user = { id: match.id, username: match.username, name: match.name, role: match.role };
       auth.setSessionCookie(req, res, user.id);
+
+      await sb.recordLoginLog({
+        userId: user.id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        event: 'login_success',
+        ...meta,
+      });
 
       const [settings, products] = await Promise.all([sb.getSettings(), sb.getProducts()]);
       return sendJson(res, 200, { user, settings, products });
