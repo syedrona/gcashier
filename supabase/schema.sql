@@ -23,7 +23,7 @@ create table if not exists public.products (
   name text not null,
   unit text not null default '',
   category text not null default 'Lainnya',
-  price integer not null check (price > 0),
+  price integer not null default 0 check (price >= 0),
   stock integer not null default 0 check (stock >= 0),
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
@@ -34,7 +34,7 @@ create table if not exists public.product_units (
   id text primary key,
   product_id text not null references public.products(id) on delete cascade,
   unit text not null default '',
-  price integer not null check (price > 0),
+  price integer not null default 0 check (price >= 0),
   conversion integer not null default 1 check (conversion >= 1),
   is_base boolean not null default false,
   sort_order integer not null default 0,
@@ -180,6 +180,11 @@ begin
         v_unit.price := v_prod.price;
         v_unit.conversion := 1;
       end if;
+    end if;
+
+    if coalesce(v_unit.price, 0) <= 0 then
+      select * into v_prod from public.products where id = v_pid;
+      raise exception 'PRICE_NOT_SET:%', coalesce(v_prod.name, v_pid);
     end if;
 
     v_resolved := v_resolved || jsonb_build_array(jsonb_build_object(

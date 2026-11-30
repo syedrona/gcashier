@@ -259,6 +259,7 @@
         <div class="toolbar">
           <div class="chips compact" id="productStockFilter">
             <button type="button" class="chip active" data-sf="all">Semua</button>
+            <button type="button" class="chip" data-sf="noprice">Belum Berharga</button>
             <button type="button" class="chip" data-sf="low">Stok Menipis</button>
             <button type="button" class="chip" data-sf="out">Habis</button>
           </div>
@@ -279,9 +280,9 @@
         </div>
         <form class="add-form" id="addForm" autocomplete="off">
           <input name="name" placeholder="Nama barang" required />
-          <input name="unit" placeholder="Satuan dasar (mis. bungkus)" />
+          <input name="unit" placeholder="Satuan dasar (mis. Pcs)" />
           <input name="category" list="catList" placeholder="Kategori" required />
-          <input name="price" inputmode="numeric" placeholder="Harga" required />
+          <input name="price" inputmode="numeric" placeholder="Harga (opsional)" />
           <input name="stock" inputmode="numeric" placeholder="Stok dasar" required />
           <button class="btn primary" type="submit">Tambah</button>
         </form>
@@ -289,7 +290,7 @@
         <div class="plist" id="plist"></div>
       </div>
       <div class="sheet-foot">
-        <button class="link danger" id="btnResetProducts">Kembalikan produk bawaan</button>
+        <span class="muted sheet-note" id="productSummaryNote"></span>
         <button class="btn primary" data-close>Selesai</button>
       </div>
     </div>

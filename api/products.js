@@ -73,8 +73,8 @@ module.exports = async function handler(req, res) {
         const unit = String(body.unit || '').trim();
         const price = Math.floor(Number(body.price) || 0);
         const conversion = Math.floor(Number(body.conversion) || 0);
-        if (!productId || !unit || price <= 0 || conversion < 1) {
-          return sendJson(res, 400, { error: 'Lengkapi nama satuan, isi per satuan (≥ 1), dan harga (> 0)' });
+        if (!productId || !unit || price < 0 || conversion < 1) {
+          return sendJson(res, 400, { error: 'Lengkapi nama satuan, isi per satuan (≥ 1), dan harga (≥ 0)' });
         }
 
         const prows = await sb.select('products', `id=eq.${encodeURIComponent(productId)}&select=id,stock`);
@@ -129,7 +129,7 @@ module.exports = async function handler(req, res) {
         }
         if (body.price !== undefined) {
           const price = Math.floor(Number(body.price) || 0);
-          if (price <= 0) return sendJson(res, 400, { error: 'Harga harus lebih dari 0' });
+          if (price < 0) return sendJson(res, 400, { error: 'Harga tidak boleh negatif' });
           unitPatch.price = price;
         }
         let nextConv = Number(cur.conversion) || 1;
@@ -178,9 +178,9 @@ module.exports = async function handler(req, res) {
       const name = String(body.name || '').trim();
       const unit = String(body.unit || '').trim();
       const category = String(body.category || '').trim() || 'Lainnya';
-      const price = Math.floor(Number(body.price) || 0);
+      const price = Math.max(0, Math.floor(Number(body.price) || 0));
       const stock = Math.max(0, Math.floor(Number(body.stock) || 0));
-      if (!name || price <= 0) return sendJson(res, 400, { error: 'Lengkapi nama barang dan harga (> 0)' });
+      if (!name) return sendJson(res, 400, { error: 'Nama barang wajib diisi' });
 
       const existing = await sb.getProducts();
       const maxOrder = existing.reduce((m, p) => Math.max(m, Number(p.sort_order) || 0), 0);
@@ -223,7 +223,7 @@ module.exports = async function handler(req, res) {
       if (body.category !== undefined) patch.category = String(body.category).trim() || 'Lainnya';
       if (body.price !== undefined) {
         const price = Math.floor(Number(body.price) || 0);
-        if (price <= 0) return sendJson(res, 400, { error: 'Harga harus lebih dari 0' });
+        if (price < 0) return sendJson(res, 400, { error: 'Harga tidak boleh negatif' });
         patch.price = price;
       }
       if (body.stock !== undefined) {

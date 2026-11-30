@@ -17,11 +17,13 @@
 
   // Warna lembut per kategori: [latar, teks]
   const TINTS = {
-    'Pokok': ['#f3ead8', '#8a6a2f'],
-    'Bumbu & Minyak': ['#f6e4dc', '#9a4a32'],
+    'Beras': ['#f3ead8', '#8a6a2f'],
     'Minuman': ['#e2ebf2', '#35607f'],
-    'Instan & Kaleng': ['#ede5f1', '#6d4a7d'],
-    'Rumah Tangga': ['#e3eee7', '#2f6a4c'],
+    'Kopi & Sachet': ['#efe6dd', '#7a5233'],
+    'Minyak Goreng': ['#f6e8d5', '#9c641f'],
+    'Bumbu & Bahan': ['#f6e4dc', '#9a4a32'],
+    'Mie & Camilan': ['#ede5f1', '#6d4a7d'],
+    'Rumah Tangga & Perawatan': ['#e3eee7', '#2f6a4c'],
   };
   const EXTRA_TINTS = [['#f1ece0', '#6f6144'], ['#e6ecef', '#3f5966'], ['#f3e6e9', '#87485a'], ['#e9efe1', '#55703a']];
   const CHART_COLORS = ['#1f4d3a', '#b48a4a', '#35607f', '#b4533c', '#6d4a7d', '#55703a', '#7b8780'];
@@ -371,8 +373,13 @@
   const getSelectedUnit = (p) => {
     const units = getUnits(p);
     const chosenId = selectedUnitByProduct.get(p.id);
-    return units.find((u) => u.id === chosenId) || units[0];
+    if (chosenId) {
+      const hit = units.find((u) => u.id === chosenId);
+      if (hit) return hit;
+    }
+    return units.find((u) => u.price > 0) || units[0];
   };
+  const hasUnpricedUnit = (p) => getUnits(p).some((u) => u.price <= 0);
   const productUsedBase = (productId, excludeUnitId = null) => {
     let used = 0;
     for (const [uid, qty] of cart) {
@@ -623,6 +630,7 @@
       const sel = getSelectedUnit(p);
       const qtyInCart = productCartTotalQty(p.id);
       const st = stockState(sel.stock);
+      const unpriced = sel.price <= 0;
       const stockText = st === 'out' ? 'Habis' : st === 'low' ? `Sisa ${sel.stock}` : `Stok ${sel.stock}`;
       const unitArea = units.length > 1
         ? `<div class="card-units">${units.map((u) => `
@@ -631,7 +639,7 @@
             </button>`).join('')}</div>`
         : `<span class="unit">${esc(sel.unit || '—')}</span>`;
 
-      return `<div class="card${qtyInCart ? ' in-cart' : ''}${st === 'out' ? ' out-of-stock' : ''}" role="button" tabindex="0" data-id="${esc(p.id)}" style="animation-delay:${Math.min(i, 16) * 16}ms">
+      return `<div class="card${qtyInCart ? ' in-cart' : ''}${st === 'out' ? ' out-of-stock' : ''}${unpriced ? ' unpriced' : ''}" role="button" tabindex="0" data-id="${esc(p.id)}" style="animation-delay:${Math.min(i, 16) * 16}ms">
         ${qtyInCart ? `<span class="badge">${qtyInCart}</span>` : ''}
         <span class="mono" style="background:${bg};color:${fg}">${esc(initials(p.name))}</span>
         <div>
@@ -639,7 +647,7 @@
           ${unitArea}
         </div>
         <div class="card-foot">
-          <span class="price">${rp(sel.price)}</span>
+          <span class="price${unpriced ? ' unset' : ''}">${unpriced ? 'Belum ada harga' : rp(sel.price)}</span>
           <span class="stock${st !== 'ok' ? ' ' + st : ''}">${stockText}</span>
         </div>
       </div>`;
@@ -687,6 +695,10 @@
     const cur = cart.get(unitId) || 0;
     const next = cur + n;
     if (n > 0) {
+      if (u.price <= 0) {
+        toast(`Harga ${fullName(p, u)} belum diatur Admin`);
+        return false;
+      }
       const maxQ = maxQtyForUnit(p, u);
       if (maxQ <= 0) {
         toast(`Stok ${fullName(p, u)} habis`);
@@ -1696,10 +1708,12 @@
   }
 
   function renderProductFilterCounts() {
+    const nopriceCount = products.filter((p) => hasUnpricedUnit(p)).length;
     const lowCount = products.filter((p) => p.stock > 0 && p.stock <= LOW_STOCK).length;
     const outCount = products.filter((p) => p.stock <= 0).length;
     const map = {
       all: `Semua (${products.length})`,
+      noprice: `Belum Berharga (${nopriceCount})`,
       low: `Stok Menipis (${lowCount})`,
       out: `Habis (${outCount})`,
     };
@@ -1707,6 +1721,10 @@
       c.textContent = map[c.dataset.sf];
       c.classList.toggle('active', c.dataset.sf === productStockFilter);
     });
+    const note = $('#productSummaryNote');
+    if (note) {
+      note.textContent = `Total ${num(products.length)} produk${nopriceCount ? ` · ${num(nopriceCount)} perlu diisi harganya` : ' · semua harga lengkap'}`;
+    }
   }
 
   function renderProductList() {
@@ -1716,6 +1734,7 @@
 
     const q = productSearchQuery.trim().toLowerCase();
     let list = products.filter((p) => {
+      if (productStockFilter === 'noprice' && !hasUnpricedUnit(p)) return false;
       if (productStockFilter === 'low' && !(p.stock > 0 && p.stock <= LOW_STOCK)) return false;
       if (productStockFilter === 'out' && p.stock > 0) return false;
       if (q) {
@@ -1744,7 +1763,7 @@
             <input data-f="name" value="${esc(p.name)}" aria-label="Nama barang" />
             <input data-f="unit" value="${esc(p.unit)}" aria-label="Satuan dasar" />
             <input data-f="category" list="catList" value="${esc(p.category)}" aria-label="Kategori" />
-            <input data-f="price" inputmode="numeric" value="${num(p.price)}" aria-label="Harga" />
+            <input data-f="price" class="${p.price <= 0 ? 'price-unset' : ''}" inputmode="numeric" value="${p.price > 0 ? num(p.price) : ''}" placeholder="Isi harga" aria-label="Harga" />
             <div class="stock-cell${st !== 'ok' ? ' ' + st : ''}">
               <input data-f="stock" inputmode="numeric" value="${p.stock}" aria-label="Stok dasar" />
               <button type="button" class="restock" data-pact="restock" title="Tambah stok dasar (restok)" aria-label="Tambah stok">+</button>
@@ -1765,7 +1784,7 @@
                 <input data-ufield="conversion" inputmode="numeric" value="${u.conversion}" aria-label="Isi per satuan" />
                 <span>× ${esc(baseU.unit || 'dasar')}</span>
               </div>
-              <input data-ufield="price" inputmode="numeric" value="${num(u.price)}" aria-label="Harga satuan tambahan" />
+              <input data-ufield="price" class="${u.price <= 0 ? 'price-unset' : ''}" inputmode="numeric" value="${u.price > 0 ? num(u.price) : ''}" placeholder="Isi harga" aria-label="Harga satuan tambahan" />
               <div class="stock-cell${ust !== 'ok' ? ' ' + ust : ''}">
                 <input data-ufield="stock" inputmode="numeric" value="${u.stock}" aria-label="Stok satuan tambahan" />
                 <button type="button" class="restock" data-pact="restock-unit" title="Tambah stok dalam satuan ${esc(u.unit)}" aria-label="Tambah stok satuan">+</button>
@@ -1777,9 +1796,9 @@
           }).join('')}
           ${showAddForm ? `
             <form class="add-unit-form" data-pid="${esc(p.id)}" autocomplete="off">
-              <input name="unit" placeholder="Satuan (mis. kardus)" required />
+              <input name="unit" placeholder="Satuan (mis. Dus)" required />
               <input name="conversion" inputmode="numeric" placeholder="Isi (× ${esc(baseU.unit || 'satuan dasar')})" required />
-              <input name="price" inputmode="numeric" placeholder="Harga" required />
+              <input name="price" inputmode="numeric" placeholder="Harga (opsional)" />
               <button type="submit" class="btn primary sm">Simpan</button>
               <button type="button" class="btn ghost sm" data-pact="cancel-add-unit">Batal</button>
             </form>` : ''}
@@ -2006,7 +2025,7 @@
   el.search.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const list = filtered();
-      const target = list.find((p) => getSelectedUnit(p).stock > 0) || list[0];
+      const target = list.find((p) => { const u = getSelectedUnit(p); return u.stock > 0 && u.price > 0; }) || list[0];
       if (target) {
         const u = getSelectedUnit(target);
         if (addToCart(u.id)) {
@@ -2200,7 +2219,7 @@
     const f = e.target.elements;
     const price = digits(f.price.value);
     const stock = digits(f.stock.value);
-    if (!f.name.value.trim() || !price) return toast('Lengkapi nama dan harga');
+    if (!f.name.value.trim()) return toast('Nama barang wajib diisi');
 
     const btn = e.target.querySelector('button[type="submit"]');
     btn.disabled = true;
@@ -2265,9 +2284,7 @@
         if (v < 1) { e.target.value = String(u.conversion); return toast('Isi per satuan minimal 1'); }
         body.conversion = v;
       } else if (uf === 'price') {
-        const v = digits(e.target.value);
-        if (v <= 0) { e.target.value = num(u.price); return toast('Harga harus lebih dari 0'); }
-        body.price = v;
+        body.price = digits(e.target.value);
       } else if (uf === 'stock') {
         body.stock = digits(e.target.value);
       }
@@ -2290,9 +2307,7 @@
 
     const patch = { id: p.id };
     if (f === 'price') {
-      const v = digits(e.target.value);
-      if (v <= 0) { e.target.value = num(p.price); return toast('Harga harus lebih dari 0'); }
-      patch.price = v;
+      patch.price = digits(e.target.value);
     } else if (f === 'stock') {
       patch.stock = digits(e.target.value);
     } else if (f === 'unit') {
@@ -2323,8 +2338,8 @@
     const unit = form.elements.unit.value.trim();
     const conversion = digits(form.elements.conversion.value);
     const price = digits(form.elements.price.value);
-    if (!unit || conversion < 1 || price <= 0) {
-      return toast('Lengkapi nama satuan, isi (≥ 1), dan harga');
+    if (!unit || conversion < 1) {
+      return toast('Lengkapi nama satuan dan isi (≥ 1)');
     }
     const btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
@@ -2425,24 +2440,6 @@
       const data = await api('/api/products', { method: 'DELETE', body: { id } });
       applyProducts(data.products);
       renderProductList();
-    } catch (err) {
-      toast(err.message);
-    }
-  });
-
-  $('#btnResetProducts').addEventListener('click', async () => {
-    if (!isAdmin()) return;
-    if (!confirm('Kembalikan daftar produk bawaan? Produk dan satuan yang Anda tambahkan akan hilang.')) return;
-    try {
-      const data = await api('/api/products', { method: 'POST', body: { action: 'reset' } });
-      cart.clear();
-      addingUnitForProduct = null;
-      productStockFilter = 'all';
-      productSearchQuery = '';
-      $('#productSearch').value = '';
-      applyProducts(data.products);
-      renderProductList();
-      toast('Produk bawaan dipulihkan');
     } catch (err) {
       toast(err.message);
     }
