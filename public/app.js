@@ -352,7 +352,10 @@
     cartItems: $('#cartItems'), cartCount: $('#cartCount'), total: $('#total'),
     cash: $('#cash'), quickCash: $('#quickCash'), change: $('#change'), changeRow: $('#changeRow'),
     btnPay: $('#btnPay'), receipt: $('#receipt'), toast: $('#toast'),
-    lowStockBadge: $('#lowStockBadge'),
+    lowStockBadge: $('#lowStockBadge'), menuLowBadge: $('#menuLowBadge'),
+    btnMenu: $('#btnMenu'), topNav: $('#topNav'), navBackdrop: $('#navBackdrop'),
+    mobileCartBar: $('#mobileCartBar'), mcbCount: $('#mcbCount'),
+    mcbTotal: $('#mcbTotal'), mcbMeta: $('#mcbMeta'), cartSection: $('#cartSection'),
   };
 
   const isAdmin = () => currentUser?.role === 'admin';
@@ -444,25 +447,57 @@
     return data;
   }
 
-  /* ---------- Header & Sort UI ---------- */
+  /* ---------- Header, Mobile Nav Drawer & Sort UI ---------- */
+  function openNav() {
+    if (!el.topNav) return;
+    el.topNav.classList.add('open');
+    if (el.navBackdrop) {
+      el.navBackdrop.classList.add('open');
+      el.navBackdrop.setAttribute('aria-hidden', 'false');
+    }
+    if (el.btnMenu) el.btnMenu.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('nav-open');
+  }
+
+  function closeNav() {
+    if (!el.topNav) return;
+    el.topNav.classList.remove('open');
+    if (el.navBackdrop) {
+      el.navBackdrop.classList.remove('open');
+      el.navBackdrop.setAttribute('aria-hidden', 'true');
+    }
+    if (el.btnMenu) el.btnMenu.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('nav-open');
+  }
+
+  function toggleNav() {
+    if (el.topNav?.classList.contains('open')) closeNav();
+    else openNav();
+  }
+
   function renderHeader() {
     $('#storeNameHeader').textContent = settings.name;
     $('#loginStore').textContent = settings.name;
+    const navStore = $('#navDrawerStore');
+    if (navStore) navStore.textContent = settings.name;
     document.title = `Kasir · ${settings.name}`;
   }
 
   function updateLowStockBadge() {
     const lowCount = products.filter((p) => p.stock <= LOW_STOCK).length;
     const hasOut = products.some((p) => p.stock <= 0);
-    if (!lowCount) {
-      el.lowStockBadge.hidden = true;
-      el.lowStockBadge.textContent = '';
-      el.lowStockBadge.classList.remove('danger');
-      return;
+    const badges = [el.lowStockBadge, el.menuLowBadge].filter(Boolean);
+    for (const badge of badges) {
+      if (!lowCount) {
+        badge.hidden = true;
+        badge.textContent = '';
+        badge.classList.remove('danger');
+      } else {
+        badge.hidden = false;
+        badge.textContent = String(lowCount);
+        badge.classList.toggle('danger', hasOut);
+      }
     }
-    el.lowStockBadge.hidden = false;
-    el.lowStockBadge.textContent = String(lowCount);
-    el.lowStockBadge.classList.toggle('danger', hasOut);
   }
 
   function updateSortButton(btn, dir) {
@@ -492,6 +527,7 @@
 
   /* ---------- Auth & Bootstrap ---------- */
   function applyAuth() {
+    closeNav();
     document.body.classList.toggle('locked', !currentUser);
     document.body.classList.toggle('role-admin', currentUser?.role === 'admin');
     document.body.classList.toggle('role-kasir', currentUser?.role === 'kasir');
@@ -502,12 +538,14 @@
       if (isAdmin()) {
         cart.clear();
         el.cash.value = '';
+        updateMobileCartBar();
         updateLowStockBadge();
         loadAdminDashboard();
       } else {
         closeModals();
         clearAdminViews();
-        if (!document.querySelector('.modal.open')) el.search.focus();
+        updateMobileCartBar();
+        if (window.innerWidth > 640 && !document.querySelector('.modal.open')) el.search.focus();
       }
     } else {
       products = [];
@@ -518,7 +556,7 @@
       renderCart();
       const f = $('#loginForm');
       f.reset();
-      f.elements.username.focus();
+      if (window.innerWidth > 640) f.elements.username.focus();
     }
   }
 
@@ -574,6 +612,7 @@
   }
 
   async function logout() {
+    closeNav();
     if (!isAdmin() && cart.size && !confirm('Pesanan yang belum dibayar akan dihapus. Tetap keluar?')) return;
     try {
       await api('/api/auth', { method: 'POST', body: { action: 'logout' }, skipAuthReset: true });
@@ -766,6 +805,23 @@
     }
     updateCardBadges();
     renderTotals();
+    updateMobileCartBar();
+  }
+
+  function updateMobileCartBar() {
+    if (!el.mobileCartBar) return;
+    const lines = cartLines();
+    if (!currentUser || isAdmin() || !lines.length) {
+      el.mobileCartBar.hidden = true;
+      document.body.classList.remove('has-mobile-cart');
+      return;
+    }
+    const totalQty = lines.reduce((s, l) => s + l.qty, 0);
+    el.mcbCount.textContent = String(totalQty);
+    el.mcbTotal.textContent = rp(cartTotal());
+    el.mcbMeta.textContent = `${lines.length} jenis barang`;
+    el.mobileCartBar.hidden = false;
+    document.body.classList.add('has-mobile-cart');
   }
 
   function renderTotals() {
@@ -897,7 +953,8 @@
     if (!paper || !$('#receiptModal').classList.contains('open')) return;
     paper.style.zoom = '';
     const w = paper.offsetWidth;
-    const avail = window.innerWidth - 48 - 8 - 8;
+    const padX = window.innerWidth <= 640 ? 28 : 64;
+    const avail = Math.max(240, window.innerWidth - padX);
     if (w > avail) paper.style.zoom = (avail / w).toFixed(3);
   }
 
@@ -1119,7 +1176,7 @@
     el.cash.value = '';
     renderCart();
     closeModals();
-    if (!isAdmin()) el.search.focus();
+    if (!isAdmin() && window.innerWidth > 640) el.search.focus();
   }
 
   /* ---------- Admin Dashboard (Charts & Analytics) ---------- */
@@ -1951,6 +2008,7 @@
   /* ---------- Modals & toast ---------- */
   function openModal(id) {
     if (ADMIN_MODALS.has(id) && !isAdmin()) return;
+    closeNav();
     closeExportMenu();
     document.querySelectorAll('.modal.open').forEach((m) => {
       if (m.id !== id) {
@@ -2072,7 +2130,32 @@
   $('#btnPrint').addEventListener('click', () => window.print());
   $('#btnPng').addEventListener('click', downloadPNG);
   $('#btnNew').addEventListener('click', newTransaction);
-  window.addEventListener('resize', fitPaper);
+  window.addEventListener('resize', () => {
+    fitPaper();
+    if (window.innerWidth > 960) closeNav();
+  });
+
+  // Mobile sandwich drawer & mobile cart jump bar
+  if (el.btnMenu) el.btnMenu.addEventListener('click', toggleNav);
+  if ($('#btnCloseNav')) $('#btnCloseNav').addEventListener('click', closeNav);
+  if (el.navBackdrop) el.navBackdrop.addEventListener('click', closeNav);
+  if (el.mobileCartBar && el.cartSection) {
+    el.mobileCartBar.addEventListener('click', () => {
+      el.cartSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    if ('IntersectionObserver' in window) {
+      const cartObs = new IntersectionObserver((entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        el.mobileCartBar.classList.toggle('cart-in-view', visible);
+      }, { threshold: 0.15 });
+      cartObs.observe(el.cartSection);
+    }
+  }
+  if ($('#btnBackCatalog')) {
+    $('#btnBackCatalog').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
   window.addEventListener('focus', () => {
     if (!document.querySelector('.modal.open')) {
       if (isAdmin()) loadAdminDashboard();
@@ -2605,9 +2688,12 @@
     if (e.target.classList.contains('modal') || e.target.classList.contains('receipt-wrap')) closeModals();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') return closeModals();
+    if (e.key === 'Escape') {
+      if (el.topNav?.classList.contains('open')) return closeNav();
+      return closeModals();
+    }
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    if (e.key === '/' && !typing && currentUser && !isAdmin() && !document.querySelector('.modal.open')) {
+    if (e.key === '/' && !typing && currentUser && !isAdmin() && !document.querySelector('.modal.open') && !el.topNav?.classList.contains('open')) {
       e.preventDefault();
       el.search.focus();
     }
