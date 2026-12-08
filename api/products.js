@@ -46,8 +46,10 @@ module.exports = async function handler(req, res) {
       if (body.action === 'restock') {
         const id = String(body.id || '').trim();
         const unitId = body.unitId ? String(body.unitId).trim() : null;
-        const add = Math.floor(Number(body.add) || 0);
-        if (!id || add <= 0) return sendJson(res, 400, { error: 'Masukkan jumlah stok lebih dari 0' });
+        const add = sb.parseStockInput(body.add);
+        if (!id || !Number.isFinite(add) || add <= 0) {
+          return sendJson(res, 400, { error: 'Masukkan jumlah stok lebih dari 0' });
+        }
 
         const rows = await sb.select('products', `id=eq.${encodeURIComponent(id)}&select=id,name,stock`);
         if (!rows || !rows.length) return sendJson(res, 404, { error: 'Produk tidak ditemukan' });
@@ -61,8 +63,9 @@ module.exports = async function handler(req, res) {
           if (urows && urows.length) conversion = Math.max(1, Number(urows[0].conversion) || 1);
         }
 
-        const addBase = add * conversion;
-        const nextStock = Math.max(0, Number(rows[0].stock) + addBase);
+        const addBase = sb.roundStock(add * conversion);
+        if (addBase <= 0) return sendJson(res, 400, { error: 'Masukkan jumlah stok lebih dari 0' });
+        const nextStock = sb.roundStock(Number(rows[0].stock) + addBase);
         await sb.update('products', `id=eq.${encodeURIComponent(id)}`, { stock: nextStock });
         const products = await sb.getProducts();
         return sendJson(res, 200, { products, addedBase: addBase, nextStock });
@@ -98,10 +101,10 @@ module.exports = async function handler(req, res) {
 
         // Jika pengguna sekaligus mengisi stok target untuk satuan baru ini
         if (body.stock !== undefined && body.stock !== '' && body.stock !== null) {
-          const targetUnitStock = Math.floor(Number(body.stock));
+          const targetUnitStock = sb.parseStockInput(body.stock);
           if (Number.isFinite(targetUnitStock) && targetUnitStock >= 0) {
             await sb.update('products', `id=eq.${encodeURIComponent(productId)}`, {
-              stock: targetUnitStock * conversion,
+              stock: sb.roundStock(targetUnitStock * conversion),
             });
           }
         }
@@ -151,9 +154,9 @@ module.exports = async function handler(req, res) {
           if (unitPatch.price !== undefined) prodPatch.price = unitPatch.price;
         }
         if (body.stock !== undefined) {
-          const st = Math.floor(Number(body.stock));
+          const st = sb.parseStockInput(body.stock);
           if (!Number.isFinite(st) || st < 0) return sendJson(res, 400, { error: 'Stok tidak valid' });
-          prodPatch.stock = st * nextConv;
+          prodPatch.stock = sb.roundStock(st * nextConv);
         }
         if (Object.keys(prodPatch).length) {
           await sb.update('products', `id=eq.${encodeURIComponent(cur.product_id)}`, prodPatch);
@@ -179,7 +182,13 @@ module.exports = async function handler(req, res) {
       const unit = String(body.unit || '').trim();
       const category = String(body.category || '').trim() || 'Lainnya';
       const price = Math.max(0, Math.floor(Number(body.price) || 0));
-      const stock = Math.max(0, Math.floor(Number(body.stock) || 0));
+      const parsedStock = body.stock === undefined || body.stock === '' || body.stock === null
+        ? 0
+        : sb.parseStockInput(body.stock);
+      if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+        return sendJson(res, 400, { error: 'Stok tidak valid' });
+      }
+      const stock = parsedStock;
       if (!name) return sendJson(res, 400, { error: 'Nama barang wajib diisi' });
 
       const existing = await sb.getProducts();
@@ -227,7 +236,7 @@ module.exports = async function handler(req, res) {
         patch.price = price;
       }
       if (body.stock !== undefined) {
-        const stock = Math.floor(Number(body.stock));
+        const stock = sb.parseStockInput(body.stock);
         if (!Number.isFinite(stock) || stock < 0) return sendJson(res, 400, { error: 'Stok tidak valid' });
         patch.stock = stock;
       }

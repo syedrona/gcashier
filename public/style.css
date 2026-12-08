@@ -68,7 +68,7 @@ body.role-admin .pos-view { display: none !important; }
 .brand h1 { font-family: var(--serif); font-weight: 600; font-size: 22px; letter-spacing: -.01em; line-height: 1.2; }
 .muted { color: var(--muted); font-size: 13px; }
 .top-actions { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
-.menu-toggle { display: none; flex-shrink: 0; }
+.topbar .btn.menu-toggle { display: none; flex-shrink: 0; }
 .menu-toggle .menu-badge {
   position: absolute; top: -5px; right: -5px;
   min-width: 18px; height: 18px; padding: 0 5px; font-size: 10px;
@@ -261,7 +261,7 @@ body.role-admin .pos-view { display: none !important; }
 .stepper button:hover:not(:disabled) { background: var(--bg); }
 .stepper button:disabled { opacity: .35; cursor: not-allowed; }
 .stepper input {
-  width: 42px; height: 100%; text-align: center; border: none; outline: none;
+  width: 52px; height: 100%; padding: 0 4px; text-align: center; border: none; outline: none;
   font-weight: 700; font-size: 14px; background: transparent;
   border-left: 1px solid var(--line); border-right: 1px solid var(--line);
 }
@@ -837,7 +837,7 @@ body:not(.locked) .login { display: none; }
 }
 @media (max-width: 960px) {
   /* Sandwich button + slide-over navigation drawer */
-  .menu-toggle { display: inline-flex; }
+  .topbar .btn.menu-toggle { display: inline-flex; }
   .nav-backdrop {
     display: block; position: fixed; inset: 0; z-index: 65;
     background: rgba(24, 31, 27, .44);

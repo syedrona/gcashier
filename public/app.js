@@ -33,6 +33,46 @@
   const num = (n) => Math.round(n).toLocaleString('id-ID');
   const rp = (n) => 'Rp' + num(n);
   const digits = (s) => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
+  const roundQty = (n) => {
+    const v = Number(n);
+    if (!Number.isFinite(v)) return 0;
+    return Math.round(v * 1000) / 1000;
+  };
+  const floorQty = (n) => {
+    const v = Number(n);
+    if (!Number.isFinite(v) || v <= 0) return 0;
+    return Math.floor(v * 1000 + 1e-9) / 1000;
+  };
+  const fmtQty = (n) => roundQty(n).toLocaleString('id-ID', { useGrouping: false, maximumFractionDigits: 3 });
+  const fmtQtyGrouped = (n) => roundQty(n).toLocaleString('id-ID', { maximumFractionDigits: 3 });
+  const fmtStockInput = (n) => String(roundQty(n));
+  const sanitizeDecimalInput = (s) => {
+    const cleaned = String(s ?? '').replace(/[^0-9.,]/g, '');
+    let sep = false;
+    let out = '';
+    let dec = 0;
+    for (const ch of cleaned) {
+      if (ch === '.' || ch === ',') {
+        if (sep) continue;
+        sep = true;
+        out += ch;
+      } else {
+        if (sep) {
+          if (dec >= 3) continue;
+          dec++;
+        }
+        out += ch;
+      }
+    }
+    return out;
+  };
+  const parseDecimal = (s) => {
+    if (typeof s === 'number') return Number.isFinite(s) && s >= 0 ? roundQty(s) : NaN;
+    const t = String(s ?? '').trim().replace(',', '.');
+    if (!t || !/^(?:\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
+    const v = Number(t);
+    return Number.isFinite(v) && v >= 0 ? roundQty(v) : NaN;
+  };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = (n, l = 2) => String(n).padStart(l, '0');
   const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
@@ -231,7 +271,8 @@
       const cells = row.map((val, ci) => {
         const ref = `${colLetters(ci)}${rnum}`;
         if (typeof val === 'number' && Number.isFinite(val)) {
-          return `<c r="${ref}" s="2"><v>${val}</v></c>`;
+          const styleIdx = Number.isInteger(val) ? 2 : 0;
+          return `<c r="${ref}" s="${styleIdx}"><v>${val}</v></c>`;
         }
         return `<c r="${ref}" t="inlineStr"><is><t>${xmlEsc(val)}</t></is></c>`;
       }).join('');
@@ -390,22 +431,25 @@
       const found = findUnit(uid);
       if (found && found.p.id === productId) used += qty * found.u.conversion;
     }
-    return used;
+    return roundQty(used);
   };
-  const maxQtyForUnit = (p, u) => Math.floor(Math.max(0, p.stock - productUsedBase(p.id, u.id)) / u.conversion);
+  const maxQtyForUnit = (p, u) => {
+    const avail = Math.max(0, roundQty(p.stock - productUsedBase(p.id, u.id)));
+    return u.conversion === 1 ? avail : floorQty(avail / u.conversion);
+  };
   const productCartTotalQty = (productId) => {
     let total = 0;
     for (const [uid, qty] of cart) {
       const found = findUnit(uid);
       if (found && found.p.id === productId) total += qty;
     }
-    return total;
+    return roundQty(total);
   };
   const cartLines = () => [...cart].map(([uid, qty]) => {
     const found = findUnit(uid);
     return found ? { p: found.p, u: found.u, qty } : null;
   }).filter(Boolean);
-  const cartTotal = () => cartLines().reduce((s, l) => s + l.u.price * l.qty, 0);
+  const cartTotal = () => cartLines().reduce((s, l) => s + Math.round(l.u.price * l.qty), 0);
   const stockState = (stock) => (stock <= 0 ? 'out' : stock <= LOW_STOCK ? 'low' : 'ok');
 
   /* ---------- API Client ---------- */
@@ -670,7 +714,7 @@
       const qtyInCart = productCartTotalQty(p.id);
       const st = stockState(sel.stock);
       const unpriced = sel.price <= 0;
-      const stockText = st === 'out' ? 'Habis' : st === 'low' ? `Sisa ${sel.stock}` : `Stok ${sel.stock}`;
+      const stockText = st === 'out' ? 'Habis' : st === 'low' ? `Sisa ${fmtQty(sel.stock)}` : `Stok ${fmtQty(sel.stock)}`;
       const unitArea = units.length > 1
         ? `<div class="card-units">${units.map((u) => `
             <button type="button" class="unit-pill${u.id === sel.id ? ' active' : ''}${u.stock <= 0 ? ' out' : ''}" data-pick-unit="${esc(u.id)}" data-pid="${esc(p.id)}">
@@ -679,7 +723,7 @@
         : `<span class="unit">${esc(sel.unit || '—')}</span>`;
 
       return `<div class="card${qtyInCart ? ' in-cart' : ''}${st === 'out' ? ' out-of-stock' : ''}${unpriced ? ' unpriced' : ''}" role="button" tabindex="0" data-id="${esc(p.id)}" style="animation-delay:${Math.min(i, 16) * 16}ms">
-        ${qtyInCart ? `<span class="badge">${qtyInCart}</span>` : ''}
+        ${qtyInCart ? `<span class="badge">${fmtQty(qtyInCart)}</span>` : ''}
         <span class="mono" style="background:${bg};color:${fg}">${esc(initials(p.name))}</span>
         <div>
           <span class="name">${esc(p.name)}</span>
@@ -700,7 +744,7 @@
       let badge = card.querySelector('.badge');
       if (qty > 0) {
         if (!badge) { badge = document.createElement('span'); badge.className = 'badge'; card.prepend(badge); }
-        badge.textContent = qty;
+        badge.textContent = fmtQty(qty);
       } else if (badge) badge.remove();
     });
   }
@@ -732,7 +776,7 @@
     if (!found) return false;
     const { p, u } = found;
     const cur = cart.get(unitId) || 0;
-    const next = cur + n;
+    const next = roundQty(cur + n);
     if (n > 0) {
       if (u.price <= 0) {
         toast(`Harga ${fullName(p, u)} belum diatur Admin`);
@@ -745,7 +789,7 @@
       }
       if (next > maxQ) {
         if (cur < maxQ) { cart.set(unitId, maxQ); renderCart(); }
-        toast(`Stok ${fullName(p, u)} tersisa ${maxQ}`);
+        toast(`Stok ${fullName(p, u)} tersisa ${fmtQty(maxQ)}`);
         return false;
       }
     }
@@ -757,7 +801,8 @@
 
   function setQty(unitId, qty) {
     const found = findUnit(unitId);
-    if (!found || qty <= 0) {
+    const cleanQty = roundQty(qty);
+    if (!found || cleanQty <= 0) {
       cart.delete(unitId);
     } else {
       const { p, u } = found;
@@ -765,11 +810,11 @@
       if (maxQ <= 0) {
         cart.delete(unitId);
         toast(`Stok ${fullName(p, u)} habis`);
-      } else if (qty > maxQ) {
+      } else if (cleanQty > maxQ) {
         cart.set(unitId, maxQ);
-        toast(`Stok ${fullName(p, u)} tersisa ${maxQ}`);
+        toast(`Stok ${fullName(p, u)} tersisa ${fmtQty(maxQ)}`);
       } else {
-        cart.set(unitId, Math.min(qty, 9999));
+        cart.set(unitId, Math.min(cleanQty, 9999));
       }
     }
     renderCart();
@@ -777,8 +822,8 @@
 
   function renderCart() {
     const lines = cartLines();
-    const totalQty = lines.reduce((s, l) => s + l.qty, 0);
-    el.cartCount.textContent = lines.length ? `${lines.length} jenis · ${totalQty} item` : 'Belum ada barang';
+    const totalQty = roundQty(lines.reduce((s, l) => s + l.qty, 0));
+    el.cartCount.textContent = lines.length ? `${lines.length} jenis · ${fmtQty(totalQty)} item` : 'Belum ada barang';
 
     if (!lines.length) {
       el.cartItems.innerHTML = `<div class="empty">
@@ -791,12 +836,12 @@
         <div class="item" data-uid="${esc(u.id)}">
           <div>
             <div class="item-name">${esc(p.name)}${u.unit ? ` <span class="muted">(${esc(u.unit)})</span>` : ''}</div>
-            <div class="item-sub">${rp(u.price)} · Sisa maks ${maxQ}${u.conversion > 1 ? ` (isi ${u.conversion})` : ''}</div>
+            <div class="item-sub">${rp(u.price)} · Sisa maks ${fmtQty(maxQ)}${u.conversion > 1 ? ` (isi ${u.conversion})` : ''}</div>
           </div>
-          <div class="item-total">${rp(u.price * qty)}</div>
+          <div class="item-total">${rp(Math.round(u.price * qty))}</div>
           <div class="stepper">
             <button data-act="dec" aria-label="Kurangi">−</button>
-            <input data-act="qty" value="${qty}" inputmode="numeric" aria-label="Jumlah" />
+            <input data-act="qty" value="${fmtStockInput(qty)}" inputmode="decimal" aria-label="Jumlah" />
             <button data-act="inc" aria-label="Tambah"${qty >= maxQ ? ' disabled' : ''}>+</button>
           </div>
           <button class="remove" data-act="remove">Hapus</button>
@@ -816,8 +861,8 @@
       document.body.classList.remove('has-mobile-cart');
       return;
     }
-    const totalQty = lines.reduce((s, l) => s + l.qty, 0);
-    el.mcbCount.textContent = String(totalQty);
+    const totalQty = roundQty(lines.reduce((s, l) => s + l.qty, 0));
+    el.mcbCount.textContent = fmtQty(totalQty);
     el.mcbTotal.textContent = rp(cartTotal());
     el.mcbMeta.textContent = `${lines.length} jenis barang`;
     el.mobileCartBar.hidden = false;
@@ -905,7 +950,7 @@
 
   function renderReceipt(tx) {
     const when = fmtDateTime(tx.date);
-    const qtyTotal = tx.items.reduce((s, i) => s + i.qty, 0);
+    const qtyTotal = roundQty(tx.items.reduce((s, i) => s + (Number(i.qty) || 0), 0));
     const contact = [settings.address, settings.phone && `Telp. ${settings.phone}`].filter(Boolean);
 
     el.receipt.innerHTML = `
@@ -930,7 +975,7 @@
       <table class="r-table">
         <thead><tr><th>Nama Barang</th><th>Jumlah</th><th>Harga</th><th>Total</th></tr></thead>
         <tbody>
-          ${tx.items.map((i) => `<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td>${rp(i.price)}</td><td>${rp(i.total)}</td></tr>`).join('')}
+          ${tx.items.map((i) => `<tr><td>${esc(i.name)}</td><td>${fmtQty(i.qty)}</td><td>${rp(i.price)}</td><td>${rp(i.total)}</td></tr>`).join('')}
         </tbody>
       </table>
 
@@ -940,7 +985,7 @@
           ${settings.note ? `<div>${esc(settings.note).replace(/\n/g, '<br/>')}</div>` : ''}
         </div>
         <div class="r-sum">
-          <div><span>Jumlah item</span><span>${qtyTotal}</span></div>
+          <div><span>Jumlah item</span><span>${fmtQty(qtyTotal)}</span></div>
           <div class="grand"><span>Total</span><span>${rp(tx.total)}</span></div>
           <div><span>Tunai</span><span>${rp(tx.cash)}</span></div>
           <div><span>Kembalian</span><span>${rp(tx.change)}</span></div>
@@ -1105,7 +1150,7 @@
     rows.forEach((r, idx) => {
       const y = ty + 6 + tdLH / 2;
       r.lines.forEach((l, li) => text(l, x0, y + li * tdLH, F.td, INK));
-      text(String(r.i.qty), cx2, y, F.td, INK, 'center');
+      text(fmtQty(r.i.qty), cx2, y, F.td, INK, 'center');
       text(rp(r.i.price), cx3, y, F.td, INK, 'right');
       text(rp(r.i.total), cx4, y, F.tdb, INK, 'right');
       ty += 12 + r.lines.length * tdLH;
@@ -1127,7 +1172,7 @@
       text(v, x1, sy + sumRowH / 2, F.sum, INK, 'right');
       sy += sumRowH;
     };
-    sumRow('Jumlah item', String(tx.items.reduce((s, i) => s + i.qty, 0)));
+    sumRow('Jumlah item', fmtQty(tx.items.reduce((s, i) => s + (Number(i.qty) || 0), 0)));
     sy += 2 + 4;
     rule(sx, sy + 0.5, x1, RULE, 1);
     const base = sy + 1 + 6 + grandInner / 2 + 7;
@@ -1251,7 +1296,7 @@
     }
 
     const totalRevenue = matchedEntries.reduce((s, e) => s + e.revenue, 0);
-    const totalQty = matchedEntries.reduce((s, e) => s + e.qty, 0);
+    const totalQty = roundQty(matchedEntries.reduce((s, e) => s + e.qty, 0));
     const txCount = matchedTxNos.size;
     const avg = txCount ? totalRevenue / txCount : 0;
     const lowItems = products.filter((p) => p.stock <= LOW_STOCK);
@@ -1270,7 +1315,7 @@
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Unit Terjual</div>
-        <div class="kpi-value">${num(totalQty)}</div>
+        <div class="kpi-value">${fmtQtyGrouped(totalQty)}</div>
         <div class="kpi-sub">Transaksi selesai</div>
       </div>
       <button type="button" class="kpi-card clickable${outCount ? ' danger' : lowItems.length ? ' warn' : ''}" id="kpiStockBtn">
@@ -1359,7 +1404,7 @@
     const labelEvery = pts.length > 14 ? Math.ceil(pts.length / 10) : 1;
 
     const fmtAxis = (v) => {
-      if (dashMetric !== 'revenue') return num(v);
+      if (dashMetric !== 'revenue') return fmtQtyGrouped(v);
       if (v >= 1000000) return `${(v / 1000000).toFixed(1)}jt`;
       if (v >= 1000) return `${Math.round(v / 1000)}rb`;
       return String(Math.round(v));
@@ -1394,7 +1439,7 @@
     box.querySelectorAll('.bar-rect').forEach((rect) => {
       rect.addEventListener('mouseenter', (ev) => {
         const p = pts[Number(rect.dataset.idx)];
-        tip.innerHTML = `<strong>${esc(p.label)}</strong><br/>${rp(p.revenue)} · ${num(p.qty)} unit`;
+        tip.innerHTML = `<strong>${esc(p.label)}</strong><br/>${rp(p.revenue)} · ${fmtQtyGrouped(p.qty)} unit`;
         const bRect = box.getBoundingClientRect();
         const rRect = ev.target.getBoundingClientRect();
         tip.style.left = `${rRect.left - bRect.left + rRect.width / 2}px`;
@@ -1460,7 +1505,7 @@
       return `<path class="pie-slice" data-sidx="${idx}" d="${d}" fill="${color}" />`;
     }).join('');
 
-    const centerVal = dashMetric === 'revenue' ? rp(totalVal) : `${num(totalVal)} unit`;
+    const centerVal = dashMetric === 'revenue' ? rp(totalVal) : `${fmtQtyGrouped(totalVal)} unit`;
     pieBox.innerHTML = `
       <svg viewBox="0 0 200 200" role="img" aria-label="Diagram lingkaran penjualan">${paths}</svg>
       <div class="pie-center">
@@ -1471,7 +1516,7 @@
     legend.innerHTML = slices.map((s, idx) => {
       const pct = Math.round((s.val / totalVal) * 100);
       const color = CHART_COLORS[idx % CHART_COLORS.length];
-      const disp = dashMetric === 'revenue' ? rp(s.val) : `${num(s.val)} unit`;
+      const disp = dashMetric === 'revenue' ? rp(s.val) : `${fmtQtyGrouped(s.val)} unit`;
       return `
         <div class="leg-item" data-sidx="${idx}">
           <span class="leg-dot" style="background:${color}"></span>
@@ -1487,7 +1532,7 @@
       if (!s) return;
       pieBox.querySelectorAll('.pie-slice').forEach((elS) => elS.classList.toggle('hot', Number(elS.dataset.sidx) === idx));
       centerLabelEl.textContent = `${Math.round((s.val / totalVal) * 100)}%`;
-      centerValEl.textContent = dashMetric === 'revenue' ? rp(s.val) : `${num(s.val)} unit`;
+      centerValEl.textContent = dashMetric === 'revenue' ? rp(s.val) : `${fmtQtyGrouped(s.val)} unit`;
     };
     const clearHighlight = () => {
       pieBox.querySelectorAll('.pie-slice').forEach((elS) => elS.classList.remove('hot'));
@@ -1525,7 +1570,7 @@
         <div class="rank-item">
           <div class="rank-top">
             <span class="rank-name">${esc(t.name)}</span>
-            <span class="rank-meta">${num(t.qty)} unit · <strong>${rp(t.revenue)}</strong></span>
+            <span class="rank-meta">${fmtQtyGrouped(t.qty)} unit · <strong>${rp(t.revenue)}</strong></span>
           </div>
           <div class="rank-bar"><span style="width:${pct}%"></span></div>
         </div>`;
@@ -1548,7 +1593,7 @@
             <div class="watch-name">${esc(p.name)}</div>
             <div class="watch-sub">${esc(p.category)}${baseU.unit ? ` · satuan dasar: ${esc(baseU.unit)}` : ''}</div>
           </div>
-          <span class="pill ${st === 'out' ? 'fail' : 'warn'}">${st === 'out' ? 'Habis' : `Sisa ${p.stock}`}</span>
+          <span class="pill ${st === 'out' ? 'fail' : 'warn'}">${st === 'out' ? 'Habis' : `Sisa ${fmtQty(p.stock)}`}</span>
         </div>`;
     }).join('');
   }
@@ -1592,7 +1637,7 @@
     const valid = list.filter((tx) => !tx.voided);
     const voidCount = list.length - valid.length;
     const revenue = valid.reduce((s, tx) => s + tx.total, 0);
-    const itemsSold = valid.reduce((s, tx) => s + (tx.items || []).reduce((a, i) => a + i.qty, 0), 0);
+    const itemsSold = roundQty(valid.reduce((s, tx) => s + (tx.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0), 0));
     const avg = valid.length ? revenue / valid.length : 0;
 
     $('#historyStats').innerHTML = `
@@ -1608,7 +1653,7 @@
       </div>
       <div class="stat">
         <div class="stat-label">Item Terjual</div>
-        <div class="stat-value">${num(itemsSold)}</div>
+        <div class="stat-value">${fmtQtyGrouped(itemsSold)}</div>
         <div class="stat-sub">Dari ${num(valid.length)} struk</div>
       </div>`;
 
@@ -1621,8 +1666,8 @@
     }
 
     container.innerHTML = list.map((tx) => {
-      const qtyTotal = (tx.items || []).reduce((s, i) => s + i.qty, 0);
-      const preview = (tx.items || []).slice(0, 3).map((i) => `${i.name} ×${i.qty}`).join(', ');
+      const qtyTotal = roundQty((tx.items || []).reduce((s, i) => s + (Number(i.qty) || 0), 0));
+      const preview = (tx.items || []).slice(0, 3).map((i) => `${i.name} ×${fmtQty(i.qty)}`).join(', ');
       const extra = (tx.items || []).length > 3 ? `, +${tx.items.length - 3} lainnya` : '';
       return `
         <div class="hrow${tx.voided ? ' voided' : ''}" data-no="${esc(tx.no)}">
@@ -1632,7 +1677,7 @@
               ${tx.voided ? '<span class="pill void">Dibatalkan</span>' : ''}
               <span class="hrow-meta">${fmtDateTime(tx.date)}${tx.cashier ? ` · Kasir: ${esc(tx.cashier)}` : ''}</span>
             </div>
-            <div class="hrow-items">${qtyTotal} item · ${esc(preview)}${esc(extra)}</div>
+            <div class="hrow-items">${fmtQty(qtyTotal)} item · ${esc(preview)}${esc(extra)}</div>
           </div>
           <div class="hrow-right">
             <div class="hrow-total">${rp(tx.total)}</div>
@@ -1688,7 +1733,7 @@
       let remCash = Math.round(Number(tx.cash) || 0);
       items.forEach((item, idx) => {
         const isLast = idx === items.length - 1;
-        const qty = Math.round(Number(item.qty) || 0);
+        const qty = roundQty(Number(item.qty) || 0);
         const unitPrice = Math.round(Number(item.price) || 0);
         const lineTotal = Math.round(Number(item.total) || (unitPrice * qty));
         const rowCash = isLast ? remCash : Math.min(remCash, lineTotal);
@@ -1822,7 +1867,7 @@
             <input data-f="category" list="catList" value="${esc(p.category)}" aria-label="Kategori" />
             <input data-f="price" class="${p.price <= 0 ? 'price-unset' : ''}" inputmode="numeric" value="${p.price > 0 ? num(p.price) : ''}" placeholder="Isi harga" aria-label="Harga" />
             <div class="stock-cell${st !== 'ok' ? ' ' + st : ''}">
-              <input data-f="stock" inputmode="numeric" value="${p.stock}" aria-label="Stok dasar" />
+              <input data-f="stock" inputmode="decimal" value="${fmtStockInput(p.stock)}" aria-label="Stok dasar" />
               <button type="button" class="restock" data-pact="restock" title="Tambah stok dasar (restok)" aria-label="Tambah stok">+</button>
             </div>
             <button type="button" class="btn-add-unit" data-pact="toggle-add-unit" title="Tambah satuan terhubung (mis. kardus)">+ Satuan</button>
@@ -1843,7 +1888,7 @@
               </div>
               <input data-ufield="price" class="${u.price <= 0 ? 'price-unset' : ''}" inputmode="numeric" value="${u.price > 0 ? num(u.price) : ''}" placeholder="Isi harga" aria-label="Harga satuan tambahan" />
               <div class="stock-cell${ust !== 'ok' ? ' ' + ust : ''}">
-                <input data-ufield="stock" inputmode="numeric" value="${u.stock}" aria-label="Stok satuan tambahan" />
+                <input data-ufield="stock" inputmode="decimal" value="${fmtStockInput(u.stock)}" aria-label="Stok satuan tambahan" />
                 <button type="button" class="restock" data-pact="restock-unit" title="Tambah stok dalam satuan ${esc(u.unit)}" aria-label="Tambah stok satuan">+</button>
               </div>
               <button type="button" class="del" data-pact="del-unit" title="Hapus satuan ${esc(u.unit)}" aria-label="Hapus satuan">
@@ -2102,9 +2147,16 @@
     if (b.dataset.act === 'dec') addToCart(uid, -1);
     if (b.dataset.act === 'remove') setQty(uid, 0);
   });
+  el.cartItems.addEventListener('input', (e) => {
+    if (e.target.dataset.act !== 'qty') return;
+    e.target.value = sanitizeDecimalInput(e.target.value);
+  });
   el.cartItems.addEventListener('change', (e) => {
     if (e.target.dataset.act !== 'qty') return;
-    setQty(e.target.closest('.item').dataset.uid, digits(e.target.value));
+    const uid = e.target.closest('.item').dataset.uid;
+    const v = parseDecimal(e.target.value);
+    if (Number.isNaN(v)) { renderCart(); return; }
+    setQty(uid, v);
   });
   el.cartItems.addEventListener('keydown', (e) => {
     if (e.target.dataset.act === 'qty' && e.key === 'Enter') e.target.blur();
@@ -2301,8 +2353,9 @@
     if (!isAdmin()) return;
     const f = e.target.elements;
     const price = digits(f.price.value);
-    const stock = digits(f.stock.value);
+    const stock = parseDecimal(f.stock.value);
     if (!f.name.value.trim()) return toast('Nama barang wajib diisi');
+    if (Number.isNaN(stock)) return toast('Masukkan jumlah stok yang valid (bisa desimal, mis. 2.5)');
 
     const btn = e.target.querySelector('button[type="submit"]');
     btn.disabled = true;
@@ -2332,15 +2385,16 @@
     const v = digits(e.target.value); e.target.value = v ? num(v) : '';
   });
   $('#addForm').elements.stock.addEventListener('input', (e) => {
-    const raw = e.target.value.replace(/\D/g, '');
-    e.target.value = raw === '' ? '' : String(parseInt(raw, 10));
+    e.target.value = sanitizeDecimalInput(e.target.value);
   });
 
   $('#plist').addEventListener('input', (e) => {
     const target = e.target;
     if (target.dataset.f === 'price' || target.dataset.ufield === 'price' || target.name === 'price') {
       const v = digits(target.value); target.value = v ? num(v) : '';
-    } else if (target.dataset.f === 'stock' || target.dataset.ufield === 'stock' || target.dataset.ufield === 'conversion' || target.name === 'conversion') {
+    } else if (target.dataset.f === 'stock' || target.dataset.ufield === 'stock') {
+      target.value = sanitizeDecimalInput(target.value);
+    } else if (target.dataset.ufield === 'conversion' || target.name === 'conversion') {
       const raw = target.value.replace(/\D/g, '');
       target.value = raw === '' ? '' : String(parseInt(raw, 10));
     }
@@ -2369,7 +2423,9 @@
       } else if (uf === 'price') {
         body.price = digits(e.target.value);
       } else if (uf === 'stock') {
-        body.stock = digits(e.target.value);
+        const v = parseDecimal(e.target.value);
+        if (Number.isNaN(v)) { e.target.value = fmtStockInput(u.stock); return toast('Stok tidak valid'); }
+        body.stock = v;
       }
 
       try {
@@ -2392,7 +2448,9 @@
     if (f === 'price') {
       patch.price = digits(e.target.value);
     } else if (f === 'stock') {
-      patch.stock = digits(e.target.value);
+      const v = parseDecimal(e.target.value);
+      if (Number.isNaN(v)) { e.target.value = fmtStockInput(p.stock); return toast('Stok tidak valid'); }
+      patch.stock = v;
     } else if (f === 'unit') {
       patch.unit = e.target.value.trim();
     } else if (f === 'category') {
@@ -2408,7 +2466,7 @@
       applyProducts(data.products);
       renderProductList();
     } catch (err) {
-      e.target.value = f === 'price' ? num(p.price) : String(p[f]);
+      e.target.value = f === 'price' ? (p.price > 0 ? num(p.price) : '') : f === 'stock' ? fmtStockInput(p.stock) : String(p[f]);
       toast(err.message);
     }
   });
@@ -2464,16 +2522,16 @@
         const p = findProduct(act.closest('.prow').dataset.id);
         if (!p) return;
         const baseU = getBaseUnit(p);
-        const raw = prompt(`Tambah stok "${p.name}" dalam satuan ${baseU.unit || 'dasar'} (saat ini: ${p.stock}):`, '10');
+        const raw = prompt(`Tambah stok "${p.name}" dalam satuan ${baseU.unit || 'dasar'} (saat ini: ${fmtQty(p.stock)}):`, '10');
         if (raw === null) return;
-        const add = digits(raw);
-        if (add <= 0) return toast('Masukkan jumlah stok lebih dari 0');
+        const add = parseDecimal(raw);
+        if (!Number.isFinite(add) || add <= 0) return toast('Masukkan jumlah stok lebih dari 0');
         try {
           const data = await api('/api/products', { method: 'POST', body: { action: 'restock', id: p.id, add } });
           applyProducts(data.products);
           renderProductList();
           const updated = findProduct(p.id);
-          toast(`Stok ${p.name} +${add} (kini ${updated ? updated.stock : p.stock + add})`);
+          toast(`Stok ${p.name} +${fmtQty(add)} (kini ${fmtQty(updated ? updated.stock : roundQty(p.stock + add))})`);
         } catch (err) {
           toast(err.message);
         }
@@ -2484,15 +2542,16 @@
         const found = findUnit(sub.dataset.uid);
         if (!found) return;
         const { p, u } = found;
-        const raw = prompt(`Tambah stok "${p.name}" dalam satuan ${u.unit} (isi ${u.conversion}, stok saat ini: ${u.stock} ${u.unit}):`, '1');
+        const raw = prompt(`Tambah stok "${p.name}" dalam satuan ${u.unit} (isi ${u.conversion}, stok saat ini: ${fmtQty(u.stock)} ${u.unit}):`, '1');
         if (raw === null) return;
-        const add = digits(raw);
-        if (add <= 0) return toast('Masukkan jumlah stok lebih dari 0');
+        const add = parseDecimal(raw);
+        if (!Number.isFinite(add) || add <= 0) return toast('Masukkan jumlah stok lebih dari 0');
         try {
           const data = await api('/api/products', { method: 'POST', body: { action: 'restock', id: p.id, unitId: u.id, add } });
           applyProducts(data.products);
           renderProductList();
-          toast(`Stok ${p.name} +${add} ${u.unit} (+${add * u.conversion} satuan dasar)`);
+          const addedBase = data.addedBase !== undefined ? data.addedBase : roundQty(add * u.conversion);
+          toast(`Stok ${p.name} +${fmtQty(add)} ${u.unit} (+${fmtQty(addedBase)} satuan dasar)`);
         } catch (err) {
           toast(err.message);
         }

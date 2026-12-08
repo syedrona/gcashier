@@ -21,9 +21,9 @@ module.exports = async function handler(req, res) {
       .map((i) => ({
         id: String(i.id || '').trim(),
         unitId: i.unitId ? String(i.unitId).trim() : null,
-        qty: Math.floor(Number(i.qty) || 0),
+        qty: sb.parseStockInput(i.qty),
       }))
-      .filter((i) => i.id && i.qty > 0);
+      .filter((i) => i.id && Number.isFinite(i.qty) && i.qty > 0);
 
     if (!items.length) return sendJson(res, 400, { error: 'Keranjang masih kosong' });
 

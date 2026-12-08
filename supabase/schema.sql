@@ -24,7 +24,7 @@ create table if not exists public.products (
   unit text not null default '',
   category text not null default 'Lainnya',
   price integer not null default 0 check (price >= 0),
-  stock integer not null default 0 check (stock >= 0),
+  stock numeric not null default 0 check (stock >= 0),
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
@@ -134,11 +134,11 @@ declare
   v_no text;
   v_tx public.transactions%rowtype;
   v_resolved jsonb := '[]'::jsonb;
-  v_needed integer;
+  v_needed numeric;
   v_elem jsonb;
   v_pid text;
   v_uid text;
-  v_qty integer;
+  v_qty numeric;
   v_idx integer := 0;
 begin
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
@@ -150,7 +150,7 @@ begin
     v_idx := v_idx + 1;
     v_pid := nullif(trim(coalesce(v_elem->>'id', '')), '');
     v_uid := nullif(trim(coalesce(v_elem->>'unitId', '')), '');
-    v_qty := coalesce((v_elem->>'qty')::integer, 0);
+    v_qty := round(coalesce((v_elem->>'qty')::numeric, 0), 3);
 
     if v_pid is null or v_qty <= 0 then
       raise exception 'INVALID_ITEM';
@@ -201,7 +201,7 @@ begin
   for v_prod_lock in
     select
       elem->>'product_id' as product_id,
-      sum((elem->>'qty')::integer * (elem->>'conversion')::integer)::integer as base_needed
+      round(sum((elem->>'qty')::numeric * (elem->>'conversion')::numeric), 3) as base_needed
     from jsonb_array_elements(v_resolved) as elem
     group by elem->>'product_id'
     order by elem->>'product_id'
@@ -217,11 +217,11 @@ begin
 
     v_needed := v_prod_lock.base_needed;
     if v_prod.stock < v_needed then
-      raise exception 'INSUFFICIENT_STOCK:%:%', v_prod.name, v_prod.stock;
+      raise exception 'INSUFFICIENT_STOCK:%:%', v_prod.name, trim_scale(v_prod.stock);
     end if;
 
     update public.products
-    set stock = stock - v_needed
+    set stock = trim_scale(round(stock - v_needed, 3))
     where id = v_prod.id;
   end loop;
 
@@ -232,14 +232,14 @@ begin
       elem->>'unit' as unit,
       (elem->>'price')::integer as price,
       (elem->>'conversion')::integer as conversion,
-      sum((elem->>'qty')::integer)::integer as qty,
+      trim_scale(round(sum((elem->>'qty')::numeric), 3)) as qty,
       min((elem->>'ord')::integer) as first_ord
     from jsonb_array_elements(v_resolved) as elem
     group by elem->>'product_id', elem->>'unit_id', elem->>'unit', (elem->>'price')::integer, (elem->>'conversion')::integer
     order by first_ord asc
   loop
     select * into v_prod from public.products where id = v_line.product_id;
-    v_line_total := v_line.price * v_line.qty;
+    v_line_total := round(v_line.price * v_line.qty)::integer;
     v_total := v_total + v_line_total;
     v_display_name := case
       when coalesce(v_line.unit, '') <> '' then v_prod.name || ' ' || replace(v_line.unit, ' ', chr(160))
@@ -318,8 +318,8 @@ as $$
 declare
   v_tx public.transactions%rowtype;
   v_item jsonb;
-  v_qty integer;
-  v_conv integer;
+  v_qty numeric;
+  v_conv numeric;
   v_pid text;
 begin
   select * into v_tx
@@ -346,11 +346,11 @@ begin
   for v_item in select * from jsonb_array_elements(v_tx.items)
   loop
     v_pid := v_item->>'id';
-    v_qty := coalesce((v_item->>'qty')::integer, 0);
-    v_conv := greatest(1, coalesce((v_item->>'conversion')::integer, 1));
+    v_qty := round(coalesce((v_item->>'qty')::numeric, 0), 3);
+    v_conv := greatest(1, coalesce((v_item->>'conversion')::numeric, 1));
     if v_pid is not null and v_qty > 0 then
       update public.products
-      set stock = stock + (v_qty * v_conv)
+      set stock = trim_scale(round(stock + (v_qty * v_conv), 3))
       where id = v_pid;
     end if;
   end loop;
