@@ -4,12 +4,13 @@
 -- Aman dijalankan ulang (idempotent).
 -- =====================================================================
 
--- 1. Tabel Pengguna (Admin & Kasir)
+-- 1. Tabel Pengguna (hak akses berbasis fitur)
 create table if not exists public.app_users (
   id text primary key,
   username text not null,
   name text not null,
-  role text not null check (role in ('admin', 'kasir')),
+  role text not null default 'kasir' check (role in ('admin', 'kasir')),
+  features jsonb not null default '["beranda","pantauan","kasir","riwayat","produk"]'::jsonb,
   password_hash text not null,
   created_at timestamptz not null default now()
 );
@@ -78,7 +79,7 @@ create table if not exists public.transactions (
 create index if not exists transactions_created_at_idx
   on public.transactions (created_at desc);
 
--- 7. Tabel Log Login (khusus Admin)
+-- 7. Tabel Log Login (legacy, dipertahankan untuk kompatibilitas)
 create table if not exists public.login_logs (
   id bigserial primary key,
   created_at timestamptz not null default now(),
@@ -94,6 +95,27 @@ create table if not exists public.login_logs (
 create index if not exists login_logs_created_at_idx
   on public.login_logs (created_at desc);
 
+-- 8. Tabel Log Aktivitas Terpadu (login, produk, transaksi, pengguna, pengaturan)
+create table if not exists public.activity_logs (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  user_id text,
+  username text not null default '',
+  name text not null default '',
+  category text not null default 'auth' check (category in ('auth', 'product', 'transaction', 'user', 'settings')),
+  action text not null,
+  summary text not null default '',
+  details jsonb not null default '{}'::jsonb,
+  ip text not null default '',
+  user_agent text not null default ''
+);
+
+create index if not exists activity_logs_created_at_idx
+  on public.activity_logs (created_at desc);
+
+create index if not exists activity_logs_category_created_at_idx
+  on public.activity_logs (category, created_at desc);
+
 -- =====================================================================
 -- Row Level Security (RLS)
 -- Hanya server Vercel dengan SUPABASE_SECRET_KEY (service_role) yang mengakses data.
@@ -105,6 +127,7 @@ alter table public.store_settings enable row level security;
 alter table public.invoice_counters enable row level security;
 alter table public.transactions enable row level security;
 alter table public.login_logs enable row level security;
+alter table public.activity_logs enable row level security;
 
 -- =====================================================================
 -- RPC Atomik: Checkout (mendukung multi-satuan terhubung)
@@ -380,11 +403,11 @@ grant execute on function public.rpc_void_transaction(text, text) to service_rol
 -- =====================================================================
 -- Seed Data Awal
 -- =====================================================================
-insert into public.app_users (id, username, name, role, password_hash) values
-  ('u1', 'Admin',   'Admin',   'admin', 'a90c9e0ab83dd07211535d6df16f0fce339ca973e6a19736b4923d9ff471c436'),
-  ('u2', 'Sabrina', 'Sabrina', 'kasir', '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56'),
-  ('u3', 'Puput',   'Puput',   'kasir', '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56'),
-  ('u4', 'Lilik',   'Lilik',   'kasir', '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56')
+insert into public.app_users (id, username, name, role, features, password_hash) values
+  ('u1', 'Admin',   'Admin',   'admin', '["beranda","pantauan","kasir","riwayat","produk","pengguna","pengaturan"]'::jsonb, 'a90c9e0ab83dd07211535d6df16f0fce339ca973e6a19736b4923d9ff471c436'),
+  ('u2', 'Sabrina', 'Sabrina', 'kasir', '["beranda","pantauan","kasir","riwayat","produk"]'::jsonb, '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56'),
+  ('u3', 'Puput',   'Puput',   'kasir', '["beranda","pantauan","kasir","riwayat","produk"]'::jsonb, '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56'),
+  ('u4', 'Lilik',   'Lilik',   'kasir', '["beranda","pantauan","kasir","riwayat","produk"]'::jsonb, '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56')
 on conflict (id) do nothing;
 
 insert into public.store_settings (id, name, address, phone, note) values

@@ -2,6 +2,7 @@
 
 const sb = require('../lib/supabase');
 const auth = require('../lib/auth');
+const { normalizeUser, hasAnyFeature } = require('../lib/features');
 const { DEFAULT_SETTINGS } = require('../lib/defaults');
 const { sendJson, readBody, getClientMeta, handleError } = require('../lib/http');
 
@@ -27,7 +28,8 @@ module.exports = async function handler(req, res) {
       const user = await auth.getSessionUser(req);
       if (!user) return sendJson(res, 200, { user: null, settings });
 
-      const products = await sb.getProducts();
+      const needProducts = hasAnyFeature(user, ['beranda', 'pantauan', 'kasir', 'riwayat', 'produk']);
+      const products = needProducts ? await sb.getProducts() : [];
       return sendJson(res, 200, { user, settings, products });
     }
 
@@ -57,7 +59,7 @@ module.exports = async function handler(req, res) {
         return sendJson(res, 400, { error: 'Masukkan nama pengguna dan kata sandi.' });
       }
 
-      const rows = await sb.select('app_users', 'select=id,username,name,role,password_hash');
+      const rows = await sb.select('app_users', 'select=id,username,name,role,features,password_hash');
       const match = (rows || []).find((u) => u.username.toLowerCase() === username.toLowerCase());
       const check = match ? auth.verifyPassword(password, match.password_hash) : { ok: false, needsUpgrade: false };
 
@@ -79,7 +81,7 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const user = { id: match.id, username: match.username, name: match.name, role: match.role };
+      const user = normalizeUser(match);
       auth.setSessionCookie(req, res, user.id);
 
       await sb.recordLoginLog({
@@ -91,7 +93,11 @@ module.exports = async function handler(req, res) {
         ...meta,
       });
 
-      const [settings, products] = await Promise.all([sb.getSettings(), sb.getProducts()]);
+      const needProducts = hasAnyFeature(user, ['beranda', 'pantauan', 'kasir', 'riwayat', 'produk']);
+      const [settings, products] = await Promise.all([
+        sb.getSettings(),
+        needProducts ? sb.getProducts() : Promise.resolve([]),
+      ]);
       return sendJson(res, 200, { user, settings, products });
     }
 

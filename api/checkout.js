@@ -8,11 +8,8 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method tidak diizinkan' });
 
-    const user = await auth.requireAuth(req, res);
+    const user = await auth.requireFeature(req, res, 'kasir');
     if (!user) return;
-    if (user.role !== 'kasir') {
-      return sendJson(res, 403, { error: 'Transaksi penjualan hanya dapat dilakukan oleh akun Kasir.' });
-    }
 
     const body = await readBody(req);
     const cash = Math.floor(Number(body.cash) || 0);
