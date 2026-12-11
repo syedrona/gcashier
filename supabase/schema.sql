@@ -95,14 +95,14 @@ create table if not exists public.login_logs (
 create index if not exists login_logs_created_at_idx
   on public.login_logs (created_at desc);
 
--- 8. Tabel Log Aktivitas Terpadu (login, produk, transaksi, pengguna, pengaturan)
+-- 8. Tabel Log Aktivitas Terpadu (login, produk, pembelian, transaksi, pengguna, pengaturan)
 create table if not exists public.activity_logs (
   id bigserial primary key,
   created_at timestamptz not null default now(),
   user_id text,
   username text not null default '',
   name text not null default '',
-  category text not null default 'auth' check (category in ('auth', 'product', 'transaction', 'user', 'settings')),
+  category text not null default 'auth' check (category in ('auth', 'product', 'purchase', 'transaction', 'user', 'settings')),
   action text not null,
   summary text not null default '',
   details jsonb not null default '{}'::jsonb,
@@ -116,6 +116,34 @@ create index if not exists activity_logs_created_at_idx
 create index if not exists activity_logs_category_created_at_idx
   on public.activity_logs (category, created_at desc);
 
+-- 9. Tabel Pembelian (kulakan / stok masuk dari supplier)
+create table if not exists public.purchases (
+  id text primary key,
+  created_at timestamptz not null default now(),
+  buyer_id text,
+  buyer_name text not null default '',
+  buyer_username text not null default '',
+  supplier text not null,
+  product_id text references public.products(id) on delete set null,
+  product_name text not null,
+  unit_id text,
+  unit text not null default '',
+  category text not null default 'Lainnya',
+  qty numeric not null check (qty > 0),
+  conversion integer not null default 1 check (conversion >= 1),
+  added_base_stock numeric not null check (added_base_stock > 0),
+  sell_price integer not null default 0 check (sell_price >= 0),
+  cost integer not null default 0 check (cost >= 0),
+  is_new_product boolean not null default false,
+  note text not null default ''
+);
+
+create index if not exists purchases_created_at_idx
+  on public.purchases (created_at desc);
+
+create index if not exists purchases_product_id_idx
+  on public.purchases (product_id);
+
 -- =====================================================================
 -- Row Level Security (RLS)
 -- Hanya server Vercel dengan SUPABASE_SECRET_KEY (service_role) yang mengakses data.
@@ -128,6 +156,7 @@ alter table public.invoice_counters enable row level security;
 alter table public.transactions enable row level security;
 alter table public.login_logs enable row level security;
 alter table public.activity_logs enable row level security;
+alter table public.purchases enable row level security;
 
 -- =====================================================================
 -- RPC Atomik: Checkout (mendukung multi-satuan terhubung)
@@ -404,7 +433,7 @@ grant execute on function public.rpc_void_transaction(text, text) to service_rol
 -- Seed Data Awal
 -- =====================================================================
 insert into public.app_users (id, username, name, role, features, password_hash) values
-  ('u1', 'Admin',   'Admin',   'admin', '["beranda","pantauan","kasir","riwayat","produk","pengguna","pengaturan"]'::jsonb, 'a90c9e0ab83dd07211535d6df16f0fce339ca973e6a19736b4923d9ff471c436'),
+  ('u1', 'Admin',   'Admin',   'admin', '["beranda","pantauan","pembelian","kasir","riwayat","produk","pengguna","pengaturan"]'::jsonb, 'a90c9e0ab83dd07211535d6df16f0fce339ca973e6a19736b4923d9ff471c436'),
   ('u2', 'Sabrina', 'Sabrina', 'kasir', '["beranda","pantauan","kasir","riwayat","produk"]'::jsonb, '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56'),
   ('u3', 'Puput',   'Puput',   'kasir', '["beranda","pantauan","kasir","riwayat","produk"]'::jsonb, '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56'),
   ('u4', 'Lilik',   'Lilik',   'kasir', '["beranda","pantauan","kasir","riwayat","produk"]'::jsonb, '816a73037c694756ade00b0aae50cc22e09cbc846b0e44e7863ab38ac24e4a56')

@@ -28,7 +28,7 @@ module.exports = async function handler(req, res) {
       const user = await auth.getSessionUser(req);
       if (!user) return sendJson(res, 200, { user: null, settings });
 
-      const needProducts = hasAnyFeature(user, ['beranda', 'pantauan', 'kasir', 'riwayat', 'produk']);
+      const needProducts = hasAnyFeature(user, ['beranda', 'pantauan', 'pembelian', 'kasir', 'riwayat', 'produk']);
       const products = needProducts ? await sb.getProducts() : [];
       return sendJson(res, 200, { user, settings, products });
     }
@@ -93,7 +93,7 @@ module.exports = async function handler(req, res) {
         ...meta,
       });
 
-      const needProducts = hasAnyFeature(user, ['beranda', 'pantauan', 'kasir', 'riwayat', 'produk']);
+      const needProducts = hasAnyFeature(user, ['beranda', 'pantauan', 'pembelian', 'kasir', 'riwayat', 'produk']);
       const [settings, products] = await Promise.all([
         sb.getSettings(),
         needProducts ? sb.getProducts() : Promise.resolve([]),

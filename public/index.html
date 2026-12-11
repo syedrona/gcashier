@@ -71,6 +71,9 @@
             <p class="muted" id="clock"></p>
           </div>
         </div>
+        <button type="button" class="icon-btn side-collapse" id="btnHideSidebar" title="Sembunyikan sidebar" aria-label="Sembunyikan sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+        </button>
         <button type="button" class="close side-close" id="btnCloseNav" aria-label="Tutup menu">&times;</button>
       </div>
 
@@ -82,7 +85,11 @@
         </button>
         <button type="button" class="side-item" data-nav="pantauan" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-          <span>Pantauan Penjualan</span>
+          <span>Penjualan</span>
+        </button>
+        <button type="button" class="side-item" data-nav="pembelian" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h4l2.4 12.2a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M14 9v4m-2-2h4"/></svg>
+          <span>Pembelian</span>
         </button>
         <button type="button" class="side-item" data-nav="kasir" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
@@ -122,8 +129,15 @@
       </div>
     </aside>
 
-    <!-- ===== Konten Utama (7 Fitur + Fallback) ===== -->
+    <!-- ===== Konten Utama (8 Fitur + Fallback) ===== -->
     <main class="main-stage" id="mainStage">
+      <div class="sidebar-reveal-bar">
+        <button type="button" class="btn ghost sm sidebar-reveal-btn" id="btnShowSidebar" title="Tampilkan sidebar" aria-label="Tampilkan sidebar">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+          <span>Tampilkan Menu</span>
+          <span class="nav-badge" id="showSidebarBadge" hidden></span>
+        </button>
+      </div>
 
       <!-- 1. FITUR: BERANDA -->
       <section class="feature-page" data-page="beranda" hidden>
@@ -159,11 +173,11 @@
         </div>
       </section>
 
-      <!-- 2. FITUR: PANTAUAN PENJUALAN -->
+      <!-- 2. FITUR: PENJUALAN -->
       <section class="feature-page" data-page="pantauan" hidden>
         <div class="dash-head">
           <div>
-            <h2>Pantauan Penjualan</h2>
+            <h2>Penjualan</h2>
             <p class="muted">Pantau omzet, tren transaksi, komposisi produk, dan kondisi stok secara real-time.</p>
           </div>
           <div class="dash-controls">
@@ -239,52 +253,144 @@
         </div>
       </section>
 
-      <!-- 3. FITUR: KASIR -->
+      <!-- 3. FITUR: PEMBELIAN -->
+      <section class="feature-page" data-page="pembelian" hidden>
+        <div class="page-head">
+          <div>
+            <h2>Pembelian</h2>
+            <p class="muted">Catat pembelian stok dari supplier. Data otomatis masuk ke <b>Pengelolaan Produk</b> (produk baru atau tambah stok produk yang sudah ada).</p>
+          </div>
+          <div class="page-actions">
+            <div class="export-wrap" id="purchaseExportWrap">
+              <button type="button" class="btn ghost" id="btnExportPurchases" aria-haspopup="menu" aria-expanded="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                Ekspor Data
+              </button>
+              <div class="export-menu" id="purchaseExportMenu" role="menu" hidden>
+                <button type="button" role="menuitem" data-pexport="csv">
+                  <strong>Unduh CSV (.csv)</strong>
+                  <span>Format teks dipisahkan koma</span>
+                </button>
+                <button type="button" role="menuitem" data-pexport="xlsx">
+                  <strong>Unduh Excel (.xlsx)</strong>
+                  <span>Format workbook Microsoft Excel</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" class="btn ghost sm" id="btnRefreshPurchases" title="Muat ulang pembelian">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+              Muat Ulang
+            </button>
+          </div>
+        </div>
+
+        <article class="panel page-panel">
+          <div class="panel-head">
+            <div>
+              <h3>Catat Pembelian Stok</h3>
+              <p class="muted">Pilih nama barang yang sudah ada untuk menambah stok, atau ketik nama barang baru untuk langsung menambahkannya ke daftar produk.</p>
+            </div>
+          </div>
+
+          <div class="purchase-mode-bar" id="purchaseModeBar" hidden></div>
+
+          <form class="purchase-form" id="purchaseForm" autocomplete="off">
+            <label class="field pfield-name">
+              <span class="label">Nama barang</span>
+              <input class="input" name="name" list="purchaseProductList" placeholder="Pilih produk ada atau ketik baru…" required />
+            </label>
+            <label class="field pfield-unit" id="purchaseUnitTextWrap">
+              <span class="label">Satuan</span>
+              <input class="input" name="unit" placeholder="Satuan (mis. Pcs, Kg, Dus)" />
+            </label>
+            <label class="field pfield-unit" id="purchaseUnitSelectWrap" hidden>
+              <span class="label">Satuan produk</span>
+              <select class="input" name="unitId" id="purchaseUnitSelect" aria-label="Pilih satuan produk"></select>
+            </label>
+            <label class="field pfield-cat">
+              <span class="label">Kategori</span>
+              <input class="input" name="category" list="catList" placeholder="Kategori" required />
+            </label>
+            <label class="field pfield-price">
+              <span class="label">Harga jual (opsional)</span>
+              <input class="input" name="price" inputmode="numeric" placeholder="Rp0" />
+            </label>
+            <label class="field pfield-stock">
+              <span class="label">Jumlah stok masuk</span>
+              <input class="input" name="stock" inputmode="decimal" placeholder="Mis. 10 atau 2.5" required />
+            </label>
+            <label class="field pfield-supplier">
+              <span class="label">Nama supplier</span>
+              <input class="input" name="supplier" list="supplierList" placeholder="Nama toko / agen supplier" required />
+            </label>
+            <label class="field pfield-cost">
+              <span class="label">Biaya pembelian (Rp)</span>
+              <input class="input" name="cost" inputmode="numeric" placeholder="Total biaya beli" required />
+            </label>
+            <label class="field pfield-note">
+              <span class="label">Catatan (opsional)</span>
+              <input class="input" name="note" placeholder="No. faktur / keterangan tambahan" />
+            </label>
+            <div class="purchase-submit">
+              <button class="btn primary" type="submit">Simpan Pembelian &amp; Masuk Stok</button>
+            </div>
+          </form>
+          <datalist id="purchaseProductList"></datalist>
+          <datalist id="supplierList"></datalist>
+        </article>
+
+        <article class="panel page-panel">
+          <div class="panel-head">
+            <div>
+              <h3>Riwayat Pembelian</h3>
+              <p class="muted">Daftar seluruh pembelian stok masuk berdasarkan periode dan supplier.</p>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <div class="chips compact" id="purchasePeriod">
+                <button type="button" class="chip active" data-period="today">Hari Ini</button>
+                <button type="button" class="chip" data-period="range">Filter</button>
+              </div>
+              <div class="date-range" id="purchaseRange" hidden>
+                <input type="date" class="input compact" id="purchaseFrom" aria-label="Dari tanggal" />
+                <span class="range-sep">s/d</span>
+                <input type="date" class="input compact" id="purchaseTo" aria-label="Sampai tanggal" />
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <select class="input compact" id="purchaseSupplier" aria-label="Filter supplier"></select>
+              <input class="input compact" id="purchaseSearch" type="text" placeholder="Cari barang / supplier…" autocomplete="off" />
+            </div>
+          </div>
+          <div class="stats" id="purchaseStats"></div>
+          <div class="hlist" id="purchaseList"></div>
+        </article>
+      </section>
+
+      <!-- 4. FITUR: KASIR (Box Pesanan di atas tepat di bawah tulisan "Kasir") -->
       <section class="feature-page" data-page="kasir" hidden>
         <div class="page-head">
           <div>
             <h2>Kasir</h2>
-            <p class="muted">Pilih barang dari katalog, atur jumlah pesanan, dan cetak struk pembayaran.</p>
+            <p class="muted">Atur pesanan di atas, lalu pilih barang dari katalog di bawah untuk ditambahkan.</p>
           </div>
         </div>
 
-        <div class="layout pos-view">
-          <section class="catalog">
-            <div class="search">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input id="search" type="text" placeholder="Cari barang… (tekan Enter untuk menambahkan)" autocomplete="off" />
-              <kbd>/</kbd>
-            </div>
-            <div class="catalog-bar">
-              <div class="chips" id="chips"></div>
-              <div class="sort-ctrl">
-                <select class="input compact sort-select" id="catalogSortBy" aria-label="Urutkan produk">
-                  <option value="name">Urut: Nama</option>
-                  <option value="time">Urut: Waktu</option>
-                  <option value="stock">Urut: Jumlah Stok</option>
-                </select>
-                <button type="button" class="btn ghost sm sort-dir" id="catalogSortDir" title="Ubah arah urutan" aria-label="Ubah arah urutan">
-                  <span class="sort-arrow">↑</span>
-                  <span class="sort-label">Kecil → Besar</span>
-                </button>
+        <div class="pos-stack">
+          <aside class="cart cart-top is-empty" id="cartSection">
+            <div class="cart-left">
+              <div class="cart-head">
+                <div>
+                  <h3>Pesanan</h3>
+                  <p class="muted" id="cartCount">Belum ada barang</p>
+                </div>
+                <div class="cart-head-actions">
+                  <button class="link" id="btnClear">Kosongkan</button>
+                </div>
               </div>
+              <div class="cart-items" id="cartItems"></div>
             </div>
-            <div class="grid" id="grid"></div>
-          </section>
-
-          <aside class="cart" id="cartSection">
-            <div class="cart-head">
-              <div>
-                <h2>Pesanan</h2>
-                <p class="muted" id="cartCount">Belum ada barang</p>
-              </div>
-              <div class="cart-head-actions">
-                <button type="button" class="link cart-back-catalog" id="btnBackCatalog">↑ Katalog</button>
-                <button class="link" id="btnClear">Kosongkan</button>
-              </div>
-            </div>
-
-            <div class="cart-items" id="cartItems"></div>
 
             <div class="cart-foot">
               <div class="row total"><span>Total</span><span id="total">Rp0</span></div>
@@ -306,9 +412,32 @@
               </button>
             </div>
           </aside>
+
+          <section class="catalog" id="catalogSection">
+            <div class="search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="search" type="text" placeholder="Cari barang… (tekan Enter untuk menambahkan)" autocomplete="off" />
+              <kbd>/</kbd>
+            </div>
+            <div class="catalog-bar">
+              <div class="chips" id="chips"></div>
+              <div class="sort-ctrl">
+                <select class="input compact sort-select" id="catalogSortBy" aria-label="Urutkan produk">
+                  <option value="name">Urut: Nama</option>
+                  <option value="time">Urut: Waktu</option>
+                  <option value="stock">Urut: Jumlah Stok</option>
+                </select>
+                <button type="button" class="btn ghost sm sort-dir" id="catalogSortDir" title="Ubah arah urutan" aria-label="Ubah arah urutan">
+                  <span class="sort-arrow">↑</span>
+                  <span class="sort-label">Kecil → Besar</span>
+                </button>
+              </div>
+            </div>
+            <div class="grid" id="grid"></div>
+          </section>
         </div>
 
-        <button type="button" class="mobile-cart-bar" id="mobileCartBar" aria-label="Lihat pesanan di keranjang" hidden>
+        <button type="button" class="mobile-cart-bar" id="mobileCartBar" aria-label="Kembali ke box pesanan" hidden>
           <span class="mcb-left">
             <span class="mcb-badge" id="mcbCount">0</span>
             <span class="mcb-info">
@@ -316,7 +445,7 @@
               <span id="mcbMeta">0 jenis barang</span>
             </span>
           </span>
-          <span class="mcb-cta">Lihat Pesanan →</span>
+          <span class="mcb-cta">↑ Pesanan</span>
         </button>
       </section>
 
@@ -480,6 +609,7 @@
                 <button type="button" class="chip active" data-cat="all">Semua</button>
                 <button type="button" class="chip" data-cat="auth">Login</button>
                 <button type="button" class="chip" data-cat="product">Produk</button>
+                <button type="button" class="chip" data-cat="purchase">Pembelian</button>
                 <button type="button" class="chip" data-cat="transaction">Transaksi</button>
                 <button type="button" class="chip" data-cat="admin_ops">Pengguna &amp; Toko</button>
               </div>
@@ -553,7 +683,7 @@
     </main>
   </div>
 
-  <!-- ===== Modal: Struk (kertas continuous form 9.5 × 11 in dibagi 2 = 9.5 × 5.5 in) ===== -->
+  <!-- ===== Modal: Struk (A5 Landscape: 21 × 14,8 cm) ===== -->
   <div class="modal" id="receiptModal" aria-hidden="true">
     <div class="receipt-wrap">
       <div class="paper" id="paper">
@@ -571,7 +701,7 @@
         </button>
         <button class="btn primary" id="btnNew">Transaksi Baru</button>
       </div>
-      <p class="paper-hint">Ukuran kertas: continuous form 9,5 × 11 inci dibagi 2 (9,5 × 5,5 inci)</p>
+      <p class="paper-hint">Ukuran kertas: A5 Landscape (21 × 14,8 cm)</p>
     </div>
   </div>
 

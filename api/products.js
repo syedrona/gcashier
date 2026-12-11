@@ -13,7 +13,7 @@ const fmtNum = (n) => sb.roundStock(n).toLocaleString('id-ID', { useGrouping: fa
 module.exports = async function handler(req, res) {
   try {
     if (req.method === 'GET') {
-      const user = await auth.requireAnyFeature(req, res, ['beranda', 'pantauan', 'kasir', 'riwayat', 'produk']);
+      const user = await auth.requireAnyFeature(req, res, ['beranda', 'pantauan', 'pembelian', 'kasir', 'riwayat', 'produk']);
       if (!user) return;
       const products = await sb.getProducts();
       return sendJson(res, 200, { products });

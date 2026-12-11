@@ -25,6 +25,7 @@ for (const file of ['.env.local', '.env']) {
 const API_ROUTES = {
   '/api/auth': require('../api/auth'),
   '/api/products': require('../api/products'),
+  '/api/purchases': require('../api/purchases'),
   '/api/checkout': require('../api/checkout'),
   '/api/history': require('../api/history'),
   '/api/users': require('../api/users'),

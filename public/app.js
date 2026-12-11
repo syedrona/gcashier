@@ -1,12 +1,14 @@
 /* =========================================================
    Kasir Toko Sembako Budi Mulya — logika aplikasi frontend
-   Arsitektur Sistem Fitur (Beranda, Pantauan Penjualan, Kasir,
+   Arsitektur Sistem Fitur (Beranda, Penjualan, Pembelian, Kasir,
    Riwayat Transaksi, Pengelolaan Produk, Pengguna, Pengaturan Toko)
    ========================================================= */
 (() => {
   'use strict';
 
   const LOW_STOCK = 5;
+  const MIN_RECEIPT_ROWS = 10;
+  const SIDEBAR_STORAGE_KEY = 'gcashier_sidebar_hidden';
 
   const FEATURES = [
     {
@@ -14,20 +16,31 @@
       label: 'Beranda',
       desc: 'Sambutan hangat, inspirasi harian, dan akses cepat ke seluruh fitur Anda.',
       assignable: true,
+      defaultChecked: true,
       icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/></svg>',
     },
     {
       key: 'pantauan',
-      label: 'Pantauan Penjualan',
+      label: 'Penjualan',
       desc: 'Grafik tren omzet, komposisi produk terjual, dan pantauan stok real-time.',
       assignable: true,
+      defaultChecked: true,
       icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
+    },
+    {
+      key: 'pembelian',
+      label: 'Pembelian',
+      desc: 'Catat pembelian stok dari supplier dan sinkronkan otomatis ke Pengelolaan Produk.',
+      assignable: true,
+      defaultChecked: false,
+      icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h4l2.4 12.2a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M14 9v4m-2-2h4"/></svg>',
     },
     {
       key: 'kasir',
       label: 'Kasir',
       desc: 'Katalog barang multi-satuan, keranjang pesanan, dan cetak struk pembayaran.',
       assignable: true,
+      defaultChecked: true,
       icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
     },
     {
@@ -35,6 +48,7 @@
       label: 'Riwayat Transaksi',
       desc: 'Pantau histori transaksi, cetak ulang struk, batalkan transaksi, dan ekspor data.',
       assignable: true,
+      defaultChecked: true,
       icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
     },
     {
@@ -42,6 +56,7 @@
       label: 'Pengelolaan Produk',
       desc: 'Kelola daftar barang, harga, stok desimal, restok, dan satuan terhubung.',
       assignable: true,
+      defaultChecked: true,
       icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>',
     },
     {
@@ -49,6 +64,7 @@
       label: 'Pengguna',
       desc: 'Kelola akun tim, atur centang akses fitur, dan pantau log aktivitas sistem.',
       assignable: false,
+      defaultChecked: false,
       icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
     },
     {
@@ -56,11 +72,13 @@
       label: 'Pengaturan Toko',
       desc: 'Atur identitas toko, alamat, nomor telepon, dan catatan kaki pada struk.',
       assignable: false,
+      defaultChecked: false,
       icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
     },
   ];
   const ALL_FEATURE_KEYS = FEATURES.map((f) => f.key);
   const ASSIGNABLE_KEYS = FEATURES.filter((f) => f.assignable).map((f) => f.key);
+  const DEFAULT_USER_KEYS = FEATURES.filter((f) => f.assignable && f.defaultChecked).map((f) => f.key);
   const FEATURE_BY_KEY = Object.fromEntries(FEATURES.map((f) => [f.key, f]));
 
   const LOCK_SVG = '<svg class="perm-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
@@ -219,7 +237,7 @@
   function userFeatures(u = currentUser) {
     if (!u) return [];
     if (isLockedAdminUser(u)) return [...ALL_FEATURE_KEYS];
-    const list = Array.isArray(u.features) ? u.features : ASSIGNABLE_KEYS;
+    const list = Array.isArray(u.features) ? u.features : DEFAULT_USER_KEYS;
     const set = new Set(list);
     return ASSIGNABLE_KEYS.filter((k) => set.has(k));
   }
@@ -370,8 +388,8 @@
   }
 
   function buildXlsxBlob(headers, rows, sheetName = 'Riwayat Transaksi') {
-    const colWidths = [20, 19, 14, 28, 10, 15, 15, 15, 15];
-    const colsXml = colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+    const defaultWidths = [20, 19, 18, 26, 12, 14, 16, 15, 15, 14, 15, 22];
+    const colsXml = headers.map((_, i) => `<col min="${i + 1}" max="${i + 1}" width="${defaultWidths[i] || 16}" customWidth="1"/>`).join('');
 
     const headerCells = headers.map((h, ci) =>
       `<c r="${colLetters(ci)}1" t="inlineStr" s="1"><is><t>${xmlEsc(h)}</t></is></c>`
@@ -454,11 +472,16 @@
   let users = [];
   let historyCache = [];
   let historyCashiers = [];
+  let purchasesCache = [];
+  let purchaseSuppliers = [];
   let logsCache = [];
   let settings = { ...FALLBACK_SETTINGS };
   let currentUser = null;
   let activeFeature = 'beranda';
   let quoteIndex = new Date().getDate() % MOTIVATIONS.length;
+  let sidebarHidden = false;
+  try { sidebarHidden = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'; } catch {}
+  let matchedPurchaseProduct = null;
 
   // Cart: unitId -> qty (multi-satuan terhubung!)
   const cart = new Map();
@@ -486,12 +509,19 @@
   let historyCashier = 'all';
   let historyQuery = '';
 
-  // Filter Pantauan Penjualan
+  // Filter Penjualan
   let dashPeriod = 'today';
   let dashFrom = daysAgoStr(7);
   let dashTo = todayStr();
   let dashProduct = 'all';
   let dashMetric = 'revenue';
+
+  // Filter Pembelian
+  let purchasePeriod = 'today';
+  let purchaseFrom = daysAgoStr(7);
+  let purchaseTo = todayStr();
+  let purchaseSupplier = 'all';
+  let purchaseQuery = '';
 
   // Filter Log Aktivitas
   let logCategoryFilter = 'all';
@@ -505,8 +535,9 @@
     cartItems: $('#cartItems'), cartCount: $('#cartCount'), total: $('#total'),
     cash: $('#cash'), quickCash: $('#quickCash'), change: $('#change'), changeRow: $('#changeRow'),
     btnPay: $('#btnPay'), receipt: $('#receipt'), toast: $('#toast'),
-    lowStockBadge: $('#lowStockBadge'), menuLowBadge: $('#menuLowBadge'),
-    btnMenu: $('#btnMenu'), sidebar: $('#sidebar'), sideNav: $('#sideNav'), navBackdrop: $('#navBackdrop'),
+    lowStockBadge: $('#lowStockBadge'), menuLowBadge: $('#menuLowBadge'), showSidebarBadge: $('#showSidebarBadge'),
+    btnMenu: $('#btnMenu'), btnHideSidebar: $('#btnHideSidebar'), btnShowSidebar: $('#btnShowSidebar'),
+    sidebar: $('#sidebar'), sideNav: $('#sideNav'), navBackdrop: $('#navBackdrop'),
     mobileCartBar: $('#mobileCartBar'), mcbCount: $('#mcbCount'),
     mcbTotal: $('#mcbTotal'), mcbMeta: $('#mcbMeta'), cartSection: $('#cartSection'),
   };
@@ -639,11 +670,17 @@
     document.title = currentUser ? `${featLabel} · ${settings.name}` : `Masuk · ${settings.name}`;
   }
 
+  function setSidebarHidden(hidden) {
+    sidebarHidden = Boolean(hidden);
+    document.body.classList.toggle('sidebar-hidden', sidebarHidden);
+    try { localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarHidden ? '1' : '0'); } catch {}
+  }
+
   function updateLowStockBadge() {
     const showForUser = hasFeature('produk');
     const lowCount = showForUser ? products.filter((p) => p.stock <= LOW_STOCK).length : 0;
     const hasOut = showForUser && products.some((p) => p.stock <= 0);
-    const badges = [el.lowStockBadge, el.menuLowBadge].filter(Boolean);
+    const badges = [el.lowStockBadge, el.menuLowBadge, el.showSidebarBadge].filter(Boolean);
     for (const badge of badges) {
       if (!lowCount) {
         badge.hidden = true;
@@ -692,6 +729,10 @@
       renderBeranda();
     } else if (activeFeature === 'pantauan') {
       loadAdminDashboard();
+    } else if (activeFeature === 'pembelian') {
+      populatePurchaseDatalists();
+      syncPurchaseFormMatch();
+      loadAndRenderPurchases();
     } else if (activeFeature === 'kasir') {
       renderChips();
       renderGrid();
@@ -725,11 +766,16 @@
     users = [];
     historyCache = [];
     historyCashiers = [];
+    purchasesCache = [];
+    purchaseSuppliers = [];
     logsCache = [];
     addingUnitForProduct = null;
+    matchedPurchaseProduct = null;
     $('#userList').innerHTML = '';
     $('#historyList').innerHTML = '';
     $('#historyStats').innerHTML = '';
+    $('#purchaseList').innerHTML = '';
+    $('#purchaseStats').innerHTML = '';
     $('#plist').innerHTML = '';
     $('#logList').innerHTML = '';
     $('#dashStats').innerHTML = '';
@@ -740,6 +786,7 @@
     $('#lowStockList').innerHTML = '';
     $('#homeFeatureCards').innerHTML = '';
     $('#addUserForm').reset();
+    $('#purchaseForm').reset();
   }
 
   /* ---------- Beranda (Sambutan Hangat & Motivasi) ---------- */
@@ -861,6 +908,9 @@
       renderCart();
     } else if (activeFeature === 'produk') {
       renderProductList();
+    } else if (activeFeature === 'pembelian') {
+      populatePurchaseDatalists();
+      syncPurchaseFormMatch();
     } else if (activeFeature === 'pantauan') {
       renderAdminDashboard();
     } else if (activeFeature === 'beranda') {
@@ -870,7 +920,7 @@
 
   async function refreshProductsSilent() {
     if (!currentUser || Date.now() - lastSyncAt < 15000) return;
-    if (!['beranda', 'pantauan', 'kasir', 'riwayat', 'produk'].some(hasFeature)) return;
+    if (!['beranda', 'pantauan', 'pembelian', 'kasir', 'riwayat', 'produk'].some(hasFeature)) return;
     try {
       const data = await api('/api/products');
       applyProducts(data.products);
@@ -889,8 +939,11 @@
   }
 
   async function bootstrap() {
+    document.body.classList.toggle('sidebar-hidden', sidebarHidden);
     $('#historyFrom').value = historyFrom;
     $('#historyTo').value = historyTo;
+    $('#purchaseFrom').value = purchaseFrom;
+    $('#purchaseTo').value = purchaseTo;
     $('#dashFrom').value = dashFrom;
     $('#dashTo').value = dashTo;
     $('#logFrom').value = logFrom;
@@ -1084,11 +1137,12 @@
     const lines = cartLines();
     const totalQty = roundQty(lines.reduce((s, l) => s + l.qty, 0));
     el.cartCount.textContent = lines.length ? `${lines.length} jenis · ${fmtQty(totalQty)} item` : 'Belum ada barang';
+    if (el.cartSection) el.cartSection.classList.toggle('is-empty', !lines.length);
 
     if (!lines.length) {
       el.cartItems.innerHTML = `<div class="empty">
-        <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>
-        Pilih barang di katalog<br/>untuk mulai transaksi</div>`;
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>
+        <span>Pilih barang di katalog di bawah untuk mulai transaksi</span></div>`;
     } else {
       el.cartItems.innerHTML = lines.map(({ p, u, qty }) => {
         const maxQ = maxQtyForUnit(p, u);
@@ -1206,10 +1260,28 @@
     fitPaper();
   }
 
+  function receiptItemParts(item) {
+    const unit = String(item.unit || '').trim();
+    let prodName = String(item.productName || '').trim();
+    if (!prodName) {
+      const raw = String(item.name || '').replace(/\u00a0/g, ' ').trim();
+      if (unit && raw.toLowerCase().endsWith(' ' + unit.toLowerCase())) {
+        prodName = raw.slice(0, -(unit.length + 1)).trim();
+      } else {
+        prodName = raw;
+      }
+    }
+    return { prodName: prodName || '—', unit: unit || '—' };
+  }
+
   function renderReceipt(tx) {
     const when = fmtDateTime(tx.date);
     const qtyTotal = roundQty(tx.items.reduce((s, i) => s + (Number(i.qty) || 0), 0));
     const contact = [settings.address, settings.phone && `Telp. ${settings.phone}`].filter(Boolean);
+    const fillerCount = Math.max(0, MIN_RECEIPT_ROWS - tx.items.length);
+    const fillerRows = Array.from({ length: fillerCount }, () =>
+      `<tr class="r-empty-row" aria-hidden="true"><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>`
+    ).join('');
 
     el.receipt.innerHTML = `
       <header class="r-top">
@@ -1231,9 +1303,13 @@
       </header>
 
       <table class="r-table">
-        <thead><tr><th>Nama Barang</th><th>Jumlah</th><th>Harga</th><th>Total</th></tr></thead>
+        <thead><tr><th>Nama Barang</th><th>Jumlah</th><th>Satuan</th><th>Harga</th><th>Total</th></tr></thead>
         <tbody>
-          ${tx.items.map((i) => `<tr><td>${esc(i.name)}</td><td>${fmtQty(i.qty)}</td><td>${rp(i.price)}</td><td>${rp(i.total)}</td></tr>`).join('')}
+          ${tx.items.map((i) => {
+            const { prodName, unit } = receiptItemParts(i);
+            return `<tr><td>${esc(prodName)}</td><td>${fmtQty(i.qty)}</td><td>${esc(unit)}</td><td>${rp(i.price)}</td><td>${rp(i.total)}</td></tr>`;
+          }).join('')}
+          ${fillerRows}
         </tbody>
       </table>
 
@@ -1261,7 +1337,7 @@
     if (w > avail) paper.style.zoom = (avail / w).toFixed(3);
   }
 
-  /* ---------- Unduh PNG ---------- */
+  /* ---------- Unduh PNG (A5 Landscape: 21 × 14,8 cm) ---------- */
   const loadImage = (src) => new Promise((res, rej) => {
     const im = new Image();
     im.onload = () => res(im);
@@ -1273,18 +1349,19 @@
     const SANS = '"Plus Jakarta Sans", system-ui, "Segoe UI", sans-serif';
     const SERIF = 'Fraunces, Georgia, serif';
     const F = {
-      name: `600 21px ${SERIF}`, contact: `400 11.5px ${SANS}`,
-      title: `700 10.5px ${SANS}`, voidTag: `700 9px ${SANS}`, dt: `400 11.5px ${SANS}`, dd: `600 11.5px ${SANS}`,
-      th: `700 10px ${SANS}`, td: `400 12.5px ${SANS}`, tdb: `700 12.5px ${SANS}`,
-      thanks: `italic 500 16px ${SERIF}`, note: `400 11px ${SANS}`,
-      sum: `400 12px ${SANS}`, grandL: `700 11.5px ${SANS}`, grandR: `600 20px ${SERIF}`,
+      name: `600 20px ${SERIF}`, contact: `400 11px ${SANS}`,
+      title: `700 10px ${SANS}`, voidTag: `700 9px ${SANS}`, dt: `400 11px ${SANS}`, dd: `600 11px ${SANS}`,
+      th: `700 9.5px ${SANS}`, td: `400 12px ${SANS}`, tdb: `700 12px ${SANS}`,
+      thanks: `italic 500 15.5px ${SERIF}`, note: `400 11px ${SANS}`,
+      sum: `400 12px ${SANS}`, grandL: `700 11.5px ${SANS}`, grandR: `600 19px ${SERIF}`,
     };
     if (document.fonts) await Promise.all(Object.values(F).map((f) => document.fonts.load(f).catch(() => {})));
 
     const INK = '#1c1f1d', MUTED = '#5b615d', SOFT = '#6b716d', RULE = '#cfcac0', DOT = '#d9d4ca', DANGER = '#b4533c';
-    const W = 816, MIN_H = 528, PX = 38.4, PT = 30.72, PB = 28.8;
+    // A5 Landscape: 210mm x 148mm @ 96dpi -> 794 x 559 px
+    const W = 794, MIN_H = 559, PX = 41.6, PT = 34, PB = 34;
     const x0 = PX, x1 = W - PX;
-    const LH = (fs) => fs * 1.45;
+    const LH = (fs) => fs * 1.42;
 
     const m = document.createElement('canvas').getContext('2d');
     const tw = (font, t) => { m.font = font; return m.measureText(t).width; };
@@ -1309,29 +1386,35 @@
     const contact = [settings.address, settings.phone && `Telp. ${settings.phone}`].filter(Boolean);
     const meta = [['No.', tx.no], ['Tanggal', when], ...(tx.cashier ? [['Kasir', tx.cashier]] : [])];
 
-    const nameLH = 21 * 1.15;
-    const brandH = nameLH + 3 + contact.length * LH(11.5);
-    const titleH = LH(10.5), metaH = LH(11.5);
-    const docH = titleH + 6 + meta.length * metaH + (meta.length - 1);
-    const headH = Math.max(54, brandH, docH);
+    const nameLH = 20 * 1.15;
+    const brandH = nameLH + 2 + contact.length * LH(11);
+    const titleH = LH(10), metaH = LH(11);
+    const docH = titleH + 5 + meta.length * metaH + (meta.length - 1);
+    const headH = Math.max(48, brandH, docH);
 
-    const C4 = 140, C3 = 130, C2 = 90;
-    const nameMax = x1 - x0 - C4 - C3 - C2 - 12;
-    const tdLH = LH(12.5);
-    const rows = tx.items.map((i) => ({ i, lines: wrap(F.td, i.name, nameMax) }));
-    const thH = 6 + LH(10) + 7;
-    const rowsH = rows.reduce((s, r) => s + 12 + r.lines.length * tdLH, 0);
+    // 5 kolom: Nama Barang | Jumlah | Satuan | Harga | Total
+    const C5 = 120, C4 = 112, C3 = 88, C2 = 64;
+    const nameMax = x1 - x0 - C5 - C4 - C3 - C2 - 10;
+    const tdLH = LH(12);
+    const rows = tx.items.map((i) => {
+      const { prodName, unit } = receiptItemParts(i);
+      return { i, prodName, unit, lines: wrap(F.td, prodName, nameMax) };
+    });
+    const fillerCount = Math.max(0, MIN_RECEIPT_ROWS - rows.length);
+    const emptyRowH = 26;
+    const thH = 5 + LH(9.5) + 6;
+    const rowsH = rows.reduce((s, r) => s + 10 + r.lines.length * tdLH, 0) + fillerCount * emptyRowH;
 
-    const noteW = (x1 - x0) * 0.55;
+    const noteW = (x1 - x0) * 0.54;
     const noteLines = settings.note ? settings.note.split('\n').flatMap((l) => wrap(F.note, l, noteW)) : [];
-    const noteH = LH(16) + 3 + noteLines.length * LH(11);
-    const sumRowH = LH(12), grandInner = LH(20);
+    const noteH = LH(15.5) + 3 + noteLines.length * LH(11);
+    const sumRowH = LH(12), grandInner = LH(19);
     const grandH = 1 + 6 + grandInner + 6 + 1;
     const sumH = sumRowH + 2 + 4 + grandH + 4 + 2 + sumRowH + 2 + sumRowH;
     const bottomContentH = Math.max(noteH, sumH);
-    const bottomH = 1.5 + 12 + bottomContentH;
+    const bottomH = 1.5 + 10 + bottomContentH;
 
-    const tableTop = PT + headH + 14 + 1.5 + 8;
+    const tableTop = PT + headH + 10 + 1.5 + 6;
     const tableEnd = tableTop + thH + 1 + rowsH;
     const bottomTop = Math.max(tableEnd, MIN_H - PB - bottomH);
     const H = Math.ceil(bottomTop + bottomH + PB);
@@ -1355,14 +1438,14 @@
 
     try {
       const logo = await loadImage('/logo.png');
-      c.drawImage(logo, x0, PT + (headH - 54) / 2, 54, 54);
+      c.drawImage(logo, x0, PT + (headH - 48) / 2, 48, 48);
     } catch {}
 
-    const bx = x0 + 54 + 14;
+    const bx = x0 + 48 + 12;
     let by = PT + (headH - brandH) / 2;
     text(settings.name, bx, by + nameLH / 2, F.name, INK);
-    by += nameLH + 3;
-    for (const t of contact) { text(t, bx, by + LH(11.5) / 2, F.contact, MUTED); by += LH(11.5); }
+    by += nameLH + 2;
+    for (const t of contact) { text(t, bx, by + LH(11) / 2, F.contact, MUTED); by += LH(11); }
 
     let dy = PT + (headH - docH) / 2;
     const titleY = dy + titleH / 2;
@@ -1382,48 +1465,58 @@
       titleRight = vx - 8;
     }
     c.font = F.title; c.fillStyle = INK;
-    drawTracked(c, 'STRUK PEMBAYARAN', titleRight, titleY, 10.5 * 0.22, 'right');
-    dy += titleH + 6;
+    drawTracked(c, 'STRUK PEMBAYARAN', titleRight, titleY, 10 * 0.2, 'right');
+    dy += titleH + 5;
     const ddW = Math.max(...meta.map(([, v]) => tw(F.dd, v)));
     const dtW = Math.max(...meta.map(([k]) => tw(F.dt, k)));
-    const dtX = x1 - ddW - 16 - dtW;
+    const dtX = x1 - ddW - 14 - dtW;
     for (const [k, v] of meta) {
       text(k, dtX, dy + metaH / 2, F.dt, SOFT);
       text(v, x1, dy + metaH / 2, F.dd, INK, 'right');
       dy += metaH + 1;
     }
-    rule(x0, PT + headH + 14 + 0.75, x1, INK, 1.5);
+    rule(x0, PT + headH + 10 + 0.75, x1, INK, 1.5);
 
-    const cx2 = x1 - C4 - C3 - C2 / 2, cx3 = x1 - C4, cx4 = x1;
+    const cx5 = x1;
+    const cx4 = x1 - C5;
+    const cx3 = x1 - C5 - C4 - C3 / 2;
+    const cx2 = x1 - C5 - C4 - C3 - C2 / 2;
     let ty = tableTop;
-    const thY = ty + 6 + LH(10) / 2;
+    const thY = ty + 5 + LH(9.5) / 2;
     c.font = F.th; c.fillStyle = MUTED;
-    drawTracked(c, 'NAMA BARANG', x0, thY, 1.2, 'left');
-    drawTracked(c, 'JUMLAH', cx2, thY, 1.2, 'center');
-    drawTracked(c, 'HARGA', cx3, thY, 1.2, 'right');
-    drawTracked(c, 'TOTAL', cx4, thY, 1.2, 'right');
+    drawTracked(c, 'NAMA BARANG', x0, thY, 1.1, 'left');
+    drawTracked(c, 'JUMLAH', cx2, thY, 1.1, 'center');
+    drawTracked(c, 'SATUAN', cx3, thY, 1.1, 'center');
+    drawTracked(c, 'HARGA', cx4, thY, 1.1, 'right');
+    drawTracked(c, 'TOTAL', cx5, thY, 1.1, 'right');
     ty += thH;
     rule(x0, ty + 0.5, x1, RULE, 1);
     ty += 1;
     rows.forEach((r, idx) => {
-      const y = ty + 6 + tdLH / 2;
+      const y = ty + 5 + tdLH / 2;
       r.lines.forEach((l, li) => text(l, x0, y + li * tdLH, F.td, INK));
       text(fmtQty(r.i.qty), cx2, y, F.td, INK, 'center');
-      text(rp(r.i.price), cx3, y, F.td, INK, 'right');
-      text(rp(r.i.total), cx4, y, F.tdb, INK, 'right');
-      ty += 12 + r.lines.length * tdLH;
+      text(r.unit, cx3, y, F.td, INK, 'center');
+      text(rp(r.i.price), cx4, y, F.td, INK, 'right');
+      text(rp(r.i.total), cx5, y, F.tdb, INK, 'right');
+      ty += 10 + r.lines.length * tdLH;
       if (idx < rows.length - 1) rule(x0, ty - 0.5, x1, DOT, 1, [1, 2]);
     });
+    // Baris pengisi spasi kosong agar tinggi struk A5 selalu penuh
+    for (let f = 0; f < fillerCount; f++) {
+      text(' ', x0, ty + emptyRowH / 2, F.td, INK);
+      ty += emptyRowH;
+    }
 
     rule(x0, bottomTop + 0.75, x1, INK, 1.5);
-    const bcBottom = bottomTop + 1.5 + 12 + bottomContentH;
+    const bcBottom = bottomTop + 1.5 + 10 + bottomContentH;
 
     let ny = bcBottom - noteH;
-    text('Terima kasih atas kunjungan Anda', x0, ny + LH(16) / 2, F.thanks, INK);
-    ny += LH(16) + 3;
+    text('Terima kasih atas kunjungan Anda', x0, ny + LH(15.5) / 2, F.thanks, INK);
+    ny += LH(15.5) + 3;
     for (const l of noteLines) { text(l, x0, ny + LH(11) / 2, F.note, MUTED); ny += LH(11); }
 
-    const sx = x1 - 270;
+    const sx = x1 - 260;
     let sy = bcBottom - sumH;
     const sumRow = (k, v) => {
       text(k, sx, sy + sumRowH / 2, F.sum, SOFT);
@@ -1481,7 +1574,7 @@
     if (activeFeature === 'kasir' && window.innerWidth > 640) el.search.focus();
   }
 
-  /* ---------- Pantauan Penjualan (Charts & Analytics) ---------- */
+  /* ---------- Penjualan (Charts & Analytics) ---------- */
   function itemProductKey(item) {
     if (item.productName) return item.productName;
     if (item.id) {
@@ -1866,6 +1959,228 @@
     }).join('');
   }
 
+  /* ---------- Pembelian (Kulakan / Stok Masuk Otomatis ke Pengelolaan Produk) ---------- */
+  function populatePurchaseDatalists() {
+    const prodList = $('#purchaseProductList');
+    if (prodList) {
+      prodList.innerHTML = [...products]
+        .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+        .map((p) => `<option value="${esc(p.name)}">${esc(p.category)} · Stok ${fmtQty(p.stock)} ${esc(p.unit || '')}</option>`)
+        .join('');
+    }
+    const supList = $('#supplierList');
+    if (supList) {
+      supList.innerHTML = purchaseSuppliers.map((s) => `<option value="${esc(s)}">`).join('');
+    }
+    const catList = $('#catList');
+    if (catList) {
+      catList.innerHTML = [...new Set(products.map((p) => p.category))].map((c) => `<option value="${esc(c)}">`).join('');
+    }
+  }
+
+  function syncPurchaseFormMatch() {
+    const form = $('#purchaseForm');
+    const bar = $('#purchaseModeBar');
+    if (!form || !bar) return;
+    const f = form.elements;
+    const rawName = f.name.value.trim();
+    const prevMatchedId = matchedPurchaseProduct?.id || null;
+    const hit = rawName
+      ? products.find((p) => p.name.trim().toLowerCase() === rawName.toLowerCase()) || null
+      : null;
+    matchedPurchaseProduct = hit;
+
+    if (!rawName) {
+      bar.hidden = true;
+      $('#purchaseUnitTextWrap').hidden = false;
+      $('#purchaseUnitSelectWrap').hidden = true;
+      return;
+    }
+
+    if (hit) {
+      const units = getUnits(hit);
+      const baseU = getBaseUnit(hit);
+      bar.hidden = false;
+      bar.classList.add('is-existing');
+      bar.innerHTML = `<strong>Produk sudah ada:</strong> ${esc(hit.name)} (stok saat ini <b>${fmtQty(hit.stock)} ${esc(baseU.unit || 'satuan dasar')}</b>) — jumlah masuk akan otomatis menambah stok di Pengelolaan Produk.`;
+
+      $('#purchaseUnitTextWrap').hidden = true;
+      $('#purchaseUnitSelectWrap').hidden = false;
+
+      const sel = $('#purchaseUnitSelect');
+      if (prevMatchedId !== hit.id) {
+        sel.innerHTML = units.map((u) => {
+          const convTxt = u.conversion > 1 ? ` (isi ${u.conversion} × ${baseU.unit || 'dasar'})` : ' (satuan dasar)';
+          return `<option value="${esc(u.id)}">${esc(u.unit || 'Satuan')}${esc(convTxt)}</option>`;
+        }).join('');
+        f.category.value = hit.category || 'Lainnya';
+        const firstU = units[0];
+        f.price.value = firstU && firstU.price > 0 ? num(firstU.price) : '';
+      }
+    } else {
+      bar.hidden = false;
+      bar.classList.remove('is-existing');
+      bar.innerHTML = `<strong>Produk baru:</strong> "${esc(rawName)}" belum ada di daftar — akan otomatis ditambahkan ke Pengelolaan Produk beserta stok awal.`;
+      $('#purchaseUnitTextWrap').hidden = false;
+      $('#purchaseUnitSelectWrap').hidden = true;
+    }
+  }
+
+  function filteredPurchases() {
+    if (!hasFeature('pembelian')) return [];
+    const q = purchaseQuery.trim().toLowerCase();
+    return purchasesCache.filter((pb) => {
+      if (purchaseSupplier !== 'all' && (pb.supplier || '').toLowerCase() !== purchaseSupplier.toLowerCase()) return false;
+      if (!inDateFilter(pb.created_at, purchasePeriod, purchaseFrom, purchaseTo)) return false;
+      if (q) {
+        const hay = `${pb.product_name} ${pb.supplier} ${pb.category} ${pb.unit} ${pb.buyer_name} ${pb.note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderPurchaseFilters() {
+    $('#purchasePeriod').querySelectorAll('.chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.period === purchasePeriod);
+    });
+    $('#purchaseRange').hidden = purchasePeriod !== 'range';
+    const sel = $('#purchaseSupplier');
+    if (purchaseSupplier !== 'all' && !purchaseSuppliers.some((s) => s.toLowerCase() === purchaseSupplier.toLowerCase())) {
+      purchaseSupplier = 'all';
+    }
+    sel.innerHTML = `<option value="all">Semua Supplier</option>` +
+      purchaseSuppliers.map((s) => `<option value="${esc(s)}"${s.toLowerCase() === purchaseSupplier.toLowerCase() ? ' selected' : ''}>${esc(s)}</option>`).join('');
+  }
+
+  function renderPurchases() {
+    if (!hasFeature('pembelian')) return;
+    renderPurchaseFilters();
+    const list = filteredPurchases();
+    const totalCost = list.reduce((s, p) => s + (Number(p.cost) || 0), 0);
+    const totalBase = roundQty(list.reduce((s, p) => s + (Number(p.added_base_stock) || 0), 0));
+    const newCount = list.filter((p) => p.is_new_product).length;
+
+    $('#purchaseStats').innerHTML = `
+      <div class="stat">
+        <div class="stat-label">Total Pembelian</div>
+        <div class="stat-value">${num(list.length)}</div>
+        <div class="stat-sub">${newCount ? `${num(newCount)} produk baru` : 'Periode terpilih'}</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Total Biaya Beli</div>
+        <div class="stat-value">${rp(totalCost)}</div>
+        <div class="stat-sub">Pengeluaran kulakan</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Stok Masuk</div>
+        <div class="stat-value">${fmtQtyGrouped(totalBase)}</div>
+        <div class="stat-sub">Dalam satuan dasar</div>
+      </div>`;
+
+    const container = $('#purchaseList');
+    if (!list.length) {
+      container.innerHTML = `<div class="empty">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h4l2.4 12.2a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/></svg>
+        Belum ada catatan pembelian pada filter ini</div>`;
+      return;
+    }
+
+    container.innerHTML = list.map((pb) => {
+      const convInfo = pb.conversion > 1 ? ` (+${fmtQty(pb.added_base_stock)} dasar)` : '';
+      return `
+        <div class="hrow">
+          <div>
+            <div class="hrow-top">
+              <span class="pill ${pb.is_new_product ? 'ok' : 'info'}">${pb.is_new_product ? 'Produk Baru' : 'Tambah Stok'}</span>
+              <span class="lrow-user">${esc(pb.product_name)}</span>
+              <span class="hrow-meta">${fmtDateTime(pb.created_at)}${pb.buyer_name ? ` · Oleh: ${esc(pb.buyer_name)}` : ''}</span>
+            </div>
+            <div class="hrow-items">
+              Supplier: <strong>${esc(pb.supplier)}</strong> · Masuk: <strong>+${fmtQty(pb.qty)} ${esc(pb.unit || 'satuan')}</strong>${esc(convInfo)} · Kategori: ${esc(pb.category)}${pb.sell_price > 0 ? ` · Harga jual: ${rp(pb.sell_price)}` : ''}
+            </div>
+            ${pb.note ? `<div class="lrow-meta">Catatan: ${esc(pb.note)}</div>` : ''}
+          </div>
+          <div class="hrow-right">
+            <div class="hrow-total">${rp(pb.cost)}</div>
+            <span class="muted">Biaya beli</span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  async function loadAndRenderPurchases() {
+    if (!hasFeature('pembelian')) return;
+    if (!purchasesCache.length) {
+      $('#purchaseList').innerHTML = `<div class="empty">Memuat riwayat pembelian…</div>`;
+    } else {
+      renderPurchases();
+    }
+    try {
+      const data = await api('/api/purchases');
+      purchasesCache = data.purchases || [];
+      purchaseSuppliers = data.suppliers || [];
+      if (Array.isArray(data.products)) {
+        products = data.products;
+        lastSyncAt = Date.now();
+        updateLowStockBadge();
+      }
+      populatePurchaseDatalists();
+      syncPurchaseFormMatch();
+      if (activeFeature === 'pembelian') renderPurchases();
+    } catch (err) {
+      $('#purchaseList').innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+      toast(err.message);
+    }
+  }
+
+  function exportPurchases(format) {
+    if (!hasFeature('pembelian')) return;
+    closeExportMenu();
+    const list = filteredPurchases();
+    if (!list.length) return toast('Tidak ada data pembelian untuk diekspor');
+
+    const headers = ['Tanggal', 'Supplier', 'Nama Barang', 'Kategori', 'Jumlah', 'Satuan', 'Stok Dasar Masuk', 'Harga Jual', 'Biaya Beli', 'Tipe', 'Petugas', 'Catatan'];
+    const rows = list.map((pb) => [
+      fmtDateTime(pb.created_at),
+      pb.supplier || '',
+      pb.product_name || '',
+      pb.category || '',
+      roundQty(pb.qty),
+      pb.unit || '',
+      roundQty(pb.added_base_stock),
+      Math.round(Number(pb.sell_price) || 0),
+      Math.round(Number(pb.cost) || 0),
+      pb.is_new_product ? 'Produk Baru' : 'Tambah Stok',
+      pb.buyer_name || '',
+      pb.note || '',
+    ]);
+
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+    let blob;
+    let filename;
+    if (format === 'xlsx') {
+      blob = buildXlsxBlob(headers, rows, 'Riwayat Pembelian');
+      filename = `Riwayat-Pembelian-${stamp}.xlsx`;
+    } else {
+      const csvVal = (v) => (typeof v === 'number' ? String(v) : `"${String(v ?? '').replace(/"/g, '""')}"`);
+      const csv = '\uFEFF' + [headers.map(csvVal).join(','), ...rows.map((r) => r.map(csvVal).join(','))].join('\r\n');
+      blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      filename = `Riwayat-Pembelian-${stamp}.csv`;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    toast(`Data pembelian ${format.toUpperCase()} diunduh`);
+  }
+
   /* ---------- Riwayat Transaksi ---------- */
   function filteredHistory() {
     if (!hasFeature('riwayat')) return [];
@@ -2029,10 +2344,12 @@
   }
 
   function closeExportMenu() {
-    const menu = $('#exportMenu');
-    const btn = $('#btnExportData');
-    if (menu) menu.hidden = true;
-    if (btn) btn.setAttribute('aria-expanded', 'false');
+    for (const [mId, bId] of [['#exportMenu', '#btnExportData'], ['#purchaseExportMenu', '#btnExportPurchases']]) {
+      const menu = $(mId);
+      const btn = $(bId);
+      if (menu) menu.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
   }
 
   function exportHistory(format) {
@@ -2179,8 +2496,9 @@
           <span>${esc(f.label)}</span>
         </label>`;
       }
-      return `<label class="perm-pill is-checked">
-        <input type="checkbox" name="addFeature" value="${esc(f.key)}" checked />
+      const isDef = Boolean(f.defaultChecked);
+      return `<label class="perm-pill${isDef ? ' is-checked' : ''}">
+        <input type="checkbox" name="addFeature" value="${esc(f.key)}"${isDef ? ' checked' : ''} />
         <span>${esc(f.label)}</span>
       </label>`;
     }).join('');
@@ -2323,6 +2641,8 @@
     unit_create: { cls: 'ok', text: 'Tambah Satuan' },
     unit_update: { cls: 'info', text: 'Ubah Satuan' },
     unit_delete: { cls: 'fail', text: 'Hapus Satuan' },
+    purchase_new_product: { cls: 'ok', text: 'Pembelian Baru' },
+    purchase_restock: { cls: 'warn', text: 'Pembelian Stok' },
     tx_void: { cls: 'void', text: 'Void Transaksi' },
     user_create: { cls: 'ok', text: 'Tambah Pengguna' },
     user_update: { cls: 'info', text: 'Ubah Pengguna' },
@@ -2476,7 +2796,9 @@
     renderBerandaQuote();
   });
 
-  // Mobile sandwich drawer & mobile cart jump bar
+  // Desktop hide/show sidebar & mobile sandwich drawer & mobile cart jump bar
+  if (el.btnHideSidebar) el.btnHideSidebar.addEventListener('click', () => setSidebarHidden(true));
+  if (el.btnShowSidebar) el.btnShowSidebar.addEventListener('click', () => setSidebarHidden(false));
   if (el.btnMenu) el.btnMenu.addEventListener('click', toggleNav);
   if ($('#btnCloseNav')) $('#btnCloseNav').addEventListener('click', closeNav);
   if (el.navBackdrop) el.navBackdrop.addEventListener('click', closeNav);
@@ -2491,11 +2813,6 @@
       }, { threshold: 0.15 });
       cartObs.observe(el.cartSection);
     }
-  }
-  if ($('#btnBackCatalog')) {
-    $('#btnBackCatalog').addEventListener('click', () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
   }
 
   // Kasir catalog & sorting
@@ -2597,11 +2914,108 @@
   window.addEventListener('focus', () => {
     if (!currentUser || document.querySelector('.modal.open')) return;
     if (activeFeature === 'pantauan') loadAdminDashboard();
+    else if (activeFeature === 'pembelian') loadAndRenderPurchases();
     else if (activeFeature === 'riwayat') loadAndRenderHistory();
     else if (activeFeature === 'kasir' || activeFeature === 'produk') refreshProductsSilent();
   });
 
-  // Pantauan Penjualan filters
+  // Pembelian events
+  const pForm = $('#purchaseForm');
+  pForm.elements.name.addEventListener('input', syncPurchaseFormMatch);
+  pForm.elements.name.addEventListener('change', syncPurchaseFormMatch);
+  $('#purchaseUnitSelect').addEventListener('change', () => {
+    if (!matchedPurchaseProduct) return;
+    const u = getUnits(matchedPurchaseProduct).find((x) => x.id === $('#purchaseUnitSelect').value);
+    if (u) pForm.elements.price.value = u.price > 0 ? num(u.price) : '';
+  });
+  pForm.elements.price.addEventListener('input', (e) => {
+    const v = digits(e.target.value); e.target.value = v ? num(v) : '';
+  });
+  pForm.elements.cost.addEventListener('input', (e) => {
+    const v = digits(e.target.value); e.target.value = v ? num(v) : '';
+  });
+  pForm.elements.stock.addEventListener('input', (e) => {
+    e.target.value = sanitizeDecimalInput(e.target.value);
+  });
+  pForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!hasFeature('pembelian')) return;
+    const f = e.target.elements;
+    const name = f.name.value.trim();
+    const supplier = f.supplier.value.trim();
+    const category = f.category.value.trim() || 'Lainnya';
+    const stock = parseDecimal(f.stock.value);
+    const priceRaw = f.price.value.trim();
+    const price = priceRaw ? digits(priceRaw) : 0;
+    const cost = digits(f.cost.value);
+    const note = f.note.value.trim();
+
+    if (!name) return toast('Nama barang wajib diisi');
+    if (!supplier) return toast('Nama supplier wajib diisi');
+    if (!Number.isFinite(stock) || stock <= 0) return toast('Masukkan jumlah stok masuk lebih dari 0');
+
+    const payload = {
+      name,
+      category,
+      stock,
+      supplier,
+      cost,
+      note,
+    };
+    if (priceRaw !== '') payload.price = price;
+    if (matchedPurchaseProduct) {
+      payload.productId = matchedPurchaseProduct.id;
+      payload.unitId = $('#purchaseUnitSelect').value || null;
+    } else {
+      payload.unit = f.unit.value.trim();
+    }
+
+    const btn = e.target.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      const data = await api('/api/purchases', { method: 'POST', body: payload });
+      purchasesCache = data.purchases || purchasesCache;
+      purchaseSuppliers = data.suppliers || purchaseSuppliers;
+      if (Array.isArray(data.products)) applyProducts(data.products);
+      const wasNew = Boolean(data.purchase && data.purchase.is_new_product);
+      matchedPurchaseProduct = null;
+      e.target.reset();
+      populatePurchaseDatalists();
+      syncPurchaseFormMatch();
+      renderPurchases();
+      f.name.focus();
+      toast(wasNew ? 'Pembelian disimpan — produk baru masuk ke Pengelolaan Produk' : 'Pembelian disimpan — stok produk berhasil ditambah');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('#btnRefreshPurchases').addEventListener('click', () => loadAndRenderPurchases());
+  $('#purchasePeriod').addEventListener('click', (e) => {
+    if (!hasFeature('pembelian')) return;
+    const b = e.target.closest('.chip'); if (!b) return;
+    purchasePeriod = b.dataset.period;
+    renderPurchases();
+  });
+  $('#purchaseFrom').addEventListener('change', (e) => { purchaseFrom = e.target.value; renderPurchases(); });
+  $('#purchaseTo').addEventListener('change', (e) => { purchaseTo = e.target.value; renderPurchases(); });
+  $('#purchaseSupplier').addEventListener('change', (e) => { purchaseSupplier = e.target.value; renderPurchases(); });
+  $('#purchaseSearch').addEventListener('input', (e) => { purchaseQuery = e.target.value; renderPurchases(); });
+  $('#btnExportPurchases').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = $('#purchaseExportMenu');
+    const willOpen = menu.hidden;
+    closeExportMenu();
+    menu.hidden = !willOpen;
+    e.currentTarget.setAttribute('aria-expanded', String(willOpen));
+  });
+  $('#purchaseExportMenu').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pexport]'); if (!btn) return;
+    exportPurchases(btn.dataset.pexport);
+  });
+
+  // Penjualan filters
   $('#dashPeriod').addEventListener('click', (e) => {
     if (!hasFeature('pantauan')) return;
     const b = e.target.closest('.chip'); if (!b) return;
@@ -3139,7 +3553,7 @@
 
   // Tutup modal struk & menu ekspor
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#exportWrap')) closeExportMenu();
+    if (!e.target.closest('#exportWrap') && !e.target.closest('#purchaseExportWrap')) closeExportMenu();
     if (e.target.closest('[data-close]')) return closeModals();
     if (e.target.classList.contains('modal') || e.target.classList.contains('receipt-wrap')) closeModals();
   });
