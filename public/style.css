@@ -645,27 +645,62 @@ select.input.compact { padding: 0 10px; line-height: 34px; }
 .chips.compact { margin-bottom: 0; gap: 6px; }
 .chips.compact .chip { height: 34px; padding: 0 13px; font-size: 13px; }
 
-/* ---------- Pembelian (Kulakan / Stok Masuk) ---------- */
-.purchase-mode-bar {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 10px 14px; border-radius: 12px;
-  font-size: 13px; font-weight: 500;
-  background: var(--accent-soft); color: var(--accent); border: 1px solid #c4dacd;
+/* ---------- Pembelian (Kulakan / Multi-Item per Faktur) ---------- */
+.purchase-form-wrap {
+  display: flex; flex-direction: column; gap: 14px;
 }
-.purchase-mode-bar.is-existing {
-  background: var(--info-bg); color: var(--info-fg); border-color: #c2d6e6;
-}
-.purchase-form {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+.purchase-header-grid {
+  display: grid; grid-template-columns: 1fr 1.25fr 1.35fr; gap: 12px;
   padding: 16px; border-radius: 16px;
   background: var(--bg); border: 1px solid var(--line);
 }
-.purchase-form .pfield-name { grid-column: span 2; }
-.purchase-form .pfield-note { grid-column: span 3; }
-.purchase-submit { display: flex; align-items: flex-end; }
-.purchase-submit .btn { width: 100%; height: 42px; }
+.purchase-items {
+  display: flex; flex-direction: column; gap: 10px;
+}
+.pitem-card {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px; border-radius: 16px;
+  background: #fdfcf9; border: 1px solid var(--line);
+  animation: rise .18s ease;
+}
+.pitem-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+}
+.pitem-head-left { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pitem-num {
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2);
+}
+.pitem-status { font-size: 11.5px; font-weight: 600; }
+.pitem-grid {
+  display: grid; grid-template-columns: 1.8fr 1.15fr 1.15fr .95fr .9fr 1fr; gap: 10px; align-items: end;
+}
+.pitem-card .del {
+  width: 32px; height: 32px; border-radius: 9px; color: var(--muted);
+  display: grid; place-items: center; transition: all .15s;
+}
+.pitem-card .del:hover:not(:disabled) { background: #f8ebe6; color: var(--danger); }
+.pitem-card .del:disabled { opacity: .28; cursor: not-allowed; }
+
+.purchase-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding-top: 4px;
+}
+.purchase-footer-right {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto;
+}
+.purchase-draft-sum { font-size: 13.5px; color: var(--ink-2); }
+.purchase-draft-sum strong { font-family: var(--serif); font-size: 18px; color: var(--accent); margin-left: 4px; }
+
+.pbatch-items {
+  display: flex; flex-direction: column; gap: 6px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line);
+}
+.pbatch-item {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+  font-size: 13px; color: var(--ink-2);
+}
+.pbatch-item-left { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pbatch-item-cost { font-weight: 700; color: var(--ink); white-space: nowrap; }
 
 /* ---------- Pengelolaan Produk ---------- */
 .add-form {
@@ -1055,10 +1090,9 @@ body:not(.locked) .login { display: none; }
 
 @media (max-width: 1120px) {
   .cart.cart-top { grid-template-columns: minmax(0, 1fr) 320px; }
-  .purchase-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .purchase-form .pfield-name,
-  .purchase-form .pfield-note,
-  .purchase-submit { grid-column: 1 / -1; }
+  .purchase-header-grid { grid-template-columns: 1fr 1fr; }
+  .purchase-header-grid .field:last-child { grid-column: 1 / -1; }
+  .pitem-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 960px) {
@@ -1239,8 +1273,14 @@ body:not(.locked) .login { display: none; }
   .quick-cash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .quick-cash button { height: 38px; font-size: 13px; }
   .mobile-cart-bar { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 10px 14px; }
-  .purchase-form { grid-template-columns: 1fr; padding: 14px; gap: 10px; }
-  .purchase-form input, .purchase-form select { font-size: 16px; }
+  .purchase-header-grid { grid-template-columns: 1fr; padding: 14px; gap: 10px; }
+  .pitem-card { padding: 12px 14px; }
+  .pitem-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pitem-grid .pitem-name { grid-column: 1 / -1; }
+  .purchase-form-wrap input, .purchase-form-wrap select { font-size: 16px; }
+  .purchase-footer { flex-direction: column; align-items: stretch; }
+  .purchase-footer-right { margin-left: 0; flex-direction: column; align-items: stretch; }
+  .purchase-draft-sum { text-align: center; }
 
   /* Dashboard */
   .dash-controls { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }

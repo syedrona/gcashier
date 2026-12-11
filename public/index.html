@@ -288,51 +288,37 @@
           <div class="panel-head">
             <div>
               <h3>Catat Pembelian Stok</h3>
-              <p class="muted">Pilih nama barang yang sudah ada untuk menambah stok, atau ketik nama barang baru untuk langsung menambahkannya ke daftar produk.</p>
+              <p class="muted">Isi nomor faktur/nota dan supplier sekali di atas, lalu tambahkan satu atau beberapa item barang di bawah. Seluruh item otomatis masuk ke <b>Pengelolaan Produk</b>.</p>
             </div>
           </div>
 
-          <div class="purchase-mode-bar" id="purchaseModeBar" hidden></div>
+          <form class="purchase-form-wrap" id="purchaseForm" autocomplete="off">
+            <div class="purchase-header-grid">
+              <label class="field">
+                <span class="label">No. Faktur / Nota</span>
+                <input class="input" name="invoiceNo" placeholder="Mis. NF-2026-001 (opsional)" />
+              </label>
+              <label class="field">
+                <span class="label">Nama supplier</span>
+                <input class="input" name="supplier" list="supplierList" placeholder="Nama toko / agen supplier" required />
+              </label>
+              <label class="field">
+                <span class="label">Catatan nota (opsional)</span>
+                <input class="input" name="note" placeholder="Keterangan tambahan untuk faktur ini" />
+              </label>
+            </div>
 
-          <form class="purchase-form" id="purchaseForm" autocomplete="off">
-            <label class="field pfield-name">
-              <span class="label">Nama barang</span>
-              <input class="input" name="name" list="purchaseProductList" placeholder="Pilih produk ada atau ketik baru…" required />
-            </label>
-            <label class="field pfield-unit" id="purchaseUnitTextWrap">
-              <span class="label">Satuan</span>
-              <input class="input" name="unit" placeholder="Satuan (mis. Pcs, Kg, Dus)" />
-            </label>
-            <label class="field pfield-unit" id="purchaseUnitSelectWrap" hidden>
-              <span class="label">Satuan produk</span>
-              <select class="input" name="unitId" id="purchaseUnitSelect" aria-label="Pilih satuan produk"></select>
-            </label>
-            <label class="field pfield-cat">
-              <span class="label">Kategori</span>
-              <input class="input" name="category" list="catList" placeholder="Kategori" required />
-            </label>
-            <label class="field pfield-price">
-              <span class="label">Harga jual (opsional)</span>
-              <input class="input" name="price" inputmode="numeric" placeholder="Rp0" />
-            </label>
-            <label class="field pfield-stock">
-              <span class="label">Jumlah stok masuk</span>
-              <input class="input" name="stock" inputmode="decimal" placeholder="Mis. 10 atau 2.5" required />
-            </label>
-            <label class="field pfield-supplier">
-              <span class="label">Nama supplier</span>
-              <input class="input" name="supplier" list="supplierList" placeholder="Nama toko / agen supplier" required />
-            </label>
-            <label class="field pfield-cost">
-              <span class="label">Biaya pembelian (Rp)</span>
-              <input class="input" name="cost" inputmode="numeric" placeholder="Total biaya beli" required />
-            </label>
-            <label class="field pfield-note">
-              <span class="label">Catatan (opsional)</span>
-              <input class="input" name="note" placeholder="No. faktur / keterangan tambahan" />
-            </label>
-            <div class="purchase-submit">
-              <button class="btn primary" type="submit">Simpan Pembelian &amp; Masuk Stok</button>
+            <div class="purchase-items" id="purchaseItems"></div>
+
+            <div class="purchase-footer">
+              <button type="button" class="btn ghost" id="btnAddPurchaseItem">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                Tambah Item
+              </button>
+              <div class="purchase-footer-right">
+                <div class="purchase-draft-sum" id="purchaseDraftSummary">1 item · Total biaya <strong>Rp0</strong></div>
+                <button class="btn primary" type="submit">Simpan Pembelian &amp; Masuk Stok</button>
+              </div>
             </div>
           </form>
           <datalist id="purchaseProductList"></datalist>
@@ -360,7 +346,7 @@
             </div>
             <div class="toolbar-right">
               <select class="input compact" id="purchaseSupplier" aria-label="Filter supplier"></select>
-              <input class="input compact" id="purchaseSearch" type="text" placeholder="Cari barang / supplier…" autocomplete="off" />
+              <input class="input compact" id="purchaseSearch" type="text" placeholder="Cari no. faktur / barang / supplier…" autocomplete="off" />
             </div>
           </div>
           <div class="stats" id="purchaseStats"></div>

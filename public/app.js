@@ -481,7 +481,6 @@
   let quoteIndex = new Date().getDate() % MOTIVATIONS.length;
   let sidebarHidden = false;
   try { sidebarHidden = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'; } catch {}
-  let matchedPurchaseProduct = null;
 
   // Cart: unitId -> qty (multi-satuan terhubung!)
   const cart = new Map();
@@ -731,7 +730,8 @@
       loadAdminDashboard();
     } else if (activeFeature === 'pembelian') {
       populatePurchaseDatalists();
-      syncPurchaseFormMatch();
+      ensurePurchaseItemRow();
+      syncAllPurchaseRowMatches();
       loadAndRenderPurchases();
     } else if (activeFeature === 'kasir') {
       renderChips();
@@ -770,7 +770,6 @@
     purchaseSuppliers = [];
     logsCache = [];
     addingUnitForProduct = null;
-    matchedPurchaseProduct = null;
     $('#userList').innerHTML = '';
     $('#historyList').innerHTML = '';
     $('#historyStats').innerHTML = '';
@@ -786,7 +785,7 @@
     $('#lowStockList').innerHTML = '';
     $('#homeFeatureCards').innerHTML = '';
     $('#addUserForm').reset();
-    $('#purchaseForm').reset();
+    resetPurchaseForm();
   }
 
   /* ---------- Beranda (Sambutan Hangat & Motivasi) ---------- */
@@ -910,7 +909,7 @@
       renderProductList();
     } else if (activeFeature === 'pembelian') {
       populatePurchaseDatalists();
-      syncPurchaseFormMatch();
+      syncAllPurchaseRowMatches();
     } else if (activeFeature === 'pantauan') {
       renderAdminDashboard();
     } else if (activeFeature === 'beranda') {
@@ -1959,7 +1958,7 @@
     }).join('');
   }
 
-  /* ---------- Pembelian (Kulakan / Stok Masuk Otomatis ke Pengelolaan Produk) ---------- */
+  /* ---------- Pembelian (Multi-Item per Faktur, Otomatis Masuk ke Pengelolaan Produk) ---------- */
   function populatePurchaseDatalists() {
     const prodList = $('#purchaseProductList');
     if (prodList) {
@@ -1978,52 +1977,154 @@
     }
   }
 
-  function syncPurchaseFormMatch() {
+  function updatePurchaseRowMeta() {
+    const rows = [...$('#purchaseItems').querySelectorAll('.pitem-card')];
+    rows.forEach((row, idx) => {
+      const numEl = $('.pitem-num', row);
+      if (numEl) numEl.textContent = `Item #${idx + 1}`;
+      const delBtn = $('[data-pitem-del]', row);
+      if (delBtn) delBtn.disabled = rows.length <= 1;
+    });
+    updatePurchaseDraftSummary();
+  }
+
+  function updatePurchaseDraftSummary() {
+    const box = $('#purchaseDraftSummary');
+    if (!box) return;
+    const rows = [...$('#purchaseItems').querySelectorAll('.pitem-card')];
+    const totalCost = rows.reduce((s, r) => s + digits($('[data-pf="cost"]', r)?.value || ''), 0);
+    box.innerHTML = `${rows.length} item · Total biaya <strong>${rp(totalCost)}</strong>`;
+  }
+
+  function addPurchaseItemRow({ focus = false } = {}) {
+    const container = $('#purchaseItems');
+    if (!container) return null;
+    const row = document.createElement('div');
+    row.className = 'pitem-card';
+    row.innerHTML = `
+      <div class="pitem-head">
+        <div class="pitem-head-left">
+          <span class="pitem-num">Item</span>
+          <span class="pitem-status" data-pitem-status hidden></span>
+        </div>
+        <button type="button" class="del" data-pitem-del title="Hapus item" aria-label="Hapus item">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="pitem-grid">
+        <label class="field pitem-name">
+          <span class="label">Nama barang</span>
+          <input class="input" data-pf="name" list="purchaseProductList" placeholder="Pilih produk ada atau ketik baru…" required />
+        </label>
+        <label class="field" data-punit-text-wrap>
+          <span class="label">Satuan</span>
+          <input class="input" data-pf="unit" placeholder="Mis. Pcs, Kg, Dus" />
+        </label>
+        <label class="field" data-punit-select-wrap hidden>
+          <span class="label">Satuan produk</span>
+          <select class="input" data-pf="unitId" aria-label="Pilih satuan produk"></select>
+        </label>
+        <label class="field">
+          <span class="label">Kategori</span>
+          <input class="input" data-pf="category" list="catList" placeholder="Kategori" required />
+        </label>
+        <label class="field">
+          <span class="label">Harga jual (opsional)</span>
+          <input class="input" data-pf="price" inputmode="numeric" placeholder="Rp0" />
+        </label>
+        <label class="field">
+          <span class="label">Stok masuk</span>
+          <input class="input" data-pf="stock" inputmode="decimal" placeholder="Mis. 10 / 2.5" required />
+        </label>
+        <label class="field">
+          <span class="label">Biaya beli (Rp)</span>
+          <input class="input" data-pf="cost" inputmode="numeric" placeholder="Biaya item" required />
+        </label>
+      </div>`;
+    container.appendChild(row);
+    updatePurchaseRowMeta();
+    if (focus) $('[data-pf="name"]', row)?.focus();
+    return row;
+  }
+
+  function ensurePurchaseItemRow() {
+    const container = $('#purchaseItems');
+    if (container && !container.querySelector('.pitem-card')) {
+      addPurchaseItemRow();
+    }
+  }
+
+  function resetPurchaseForm() {
     const form = $('#purchaseForm');
-    const bar = $('#purchaseModeBar');
-    if (!form || !bar) return;
-    const f = form.elements;
-    const rawName = f.name.value.trim();
-    const prevMatchedId = matchedPurchaseProduct?.id || null;
+    if (form) form.reset();
+    const container = $('#purchaseItems');
+    if (container) {
+      container.innerHTML = '';
+      addPurchaseItemRow();
+    }
+  }
+
+  function syncPurchaseRowMatch(row) {
+    if (!row) return;
+    const nameInp = $('[data-pf="name"]', row);
+    const catInp = $('[data-pf="category"]', row);
+    const priceInp = $('[data-pf="price"]', row);
+    const textWrap = $('[data-punit-text-wrap]', row);
+    const selWrap = $('[data-punit-select-wrap]', row);
+    const sel = $('[data-pf="unitId"]', row);
+    const statusEl = $('[data-pitem-status]', row);
+
+    const rawName = (nameInp?.value || '').trim();
+    const prevMatchedId = row.dataset.matchedPid || '';
     const hit = rawName
       ? products.find((p) => p.name.trim().toLowerCase() === rawName.toLowerCase()) || null
       : null;
-    matchedPurchaseProduct = hit;
 
     if (!rawName) {
-      bar.hidden = true;
-      $('#purchaseUnitTextWrap').hidden = false;
-      $('#purchaseUnitSelectWrap').hidden = true;
+      delete row.dataset.matchedPid;
+      if (statusEl) { statusEl.hidden = true; statusEl.className = 'pitem-status'; statusEl.textContent = ''; }
+      if (textWrap) textWrap.hidden = false;
+      if (selWrap) selWrap.hidden = true;
       return;
     }
 
     if (hit) {
       const units = getUnits(hit);
       const baseU = getBaseUnit(hit);
-      bar.hidden = false;
-      bar.classList.add('is-existing');
-      bar.innerHTML = `<strong>Produk sudah ada:</strong> ${esc(hit.name)} (stok saat ini <b>${fmtQty(hit.stock)} ${esc(baseU.unit || 'satuan dasar')}</b>) — jumlah masuk akan otomatis menambah stok di Pengelolaan Produk.`;
+      row.dataset.matchedPid = hit.id;
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.className = 'pill info pitem-status';
+        statusEl.textContent = `Produk ada · Stok ${fmtQty(hit.stock)} ${baseU.unit || ''}`.trim();
+      }
+      if (textWrap) textWrap.hidden = true;
+      if (selWrap) selWrap.hidden = false;
 
-      $('#purchaseUnitTextWrap').hidden = true;
-      $('#purchaseUnitSelectWrap').hidden = false;
-
-      const sel = $('#purchaseUnitSelect');
-      if (prevMatchedId !== hit.id) {
+      if (prevMatchedId !== hit.id && sel) {
         sel.innerHTML = units.map((u) => {
-          const convTxt = u.conversion > 1 ? ` (isi ${u.conversion} × ${baseU.unit || 'dasar'})` : ' (satuan dasar)';
+          const convTxt = u.conversion > 1 ? ` (isi ${u.conversion} × ${baseU.unit || 'dasar'})` : ' (dasar)';
           return `<option value="${esc(u.id)}">${esc(u.unit || 'Satuan')}${esc(convTxt)}</option>`;
         }).join('');
-        f.category.value = hit.category || 'Lainnya';
+        if (catInp) catInp.value = hit.category || 'Lainnya';
         const firstU = units[0];
-        f.price.value = firstU && firstU.price > 0 ? num(firstU.price) : '';
+        if (priceInp) priceInp.value = firstU && firstU.price > 0 ? num(firstU.price) : '';
       }
     } else {
-      bar.hidden = false;
-      bar.classList.remove('is-existing');
-      bar.innerHTML = `<strong>Produk baru:</strong> "${esc(rawName)}" belum ada di daftar — akan otomatis ditambahkan ke Pengelolaan Produk beserta stok awal.`;
-      $('#purchaseUnitTextWrap').hidden = false;
-      $('#purchaseUnitSelectWrap').hidden = true;
+      delete row.dataset.matchedPid;
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.className = 'pill ok pitem-status';
+        statusEl.textContent = 'Produk baru';
+      }
+      if (textWrap) textWrap.hidden = false;
+      if (selWrap) selWrap.hidden = true;
     }
+  }
+
+  function syncAllPurchaseRowMatches() {
+    const container = $('#purchaseItems');
+    if (!container) return;
+    container.querySelectorAll('.pitem-card').forEach(syncPurchaseRowMatch);
   }
 
   function filteredPurchases() {
@@ -2033,7 +2134,7 @@
       if (purchaseSupplier !== 'all' && (pb.supplier || '').toLowerCase() !== purchaseSupplier.toLowerCase()) return false;
       if (!inDateFilter(pb.created_at, purchasePeriod, purchaseFrom, purchaseTo)) return false;
       if (q) {
-        const hay = `${pb.product_name} ${pb.supplier} ${pb.category} ${pb.unit} ${pb.buyer_name} ${pb.note}`.toLowerCase();
+        const hay = `${pb.invoice_no || ''} ${pb.product_name} ${pb.supplier} ${pb.category} ${pb.unit} ${pb.buyer_name} ${pb.note}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -2061,11 +2162,35 @@
     const totalBase = roundQty(list.reduce((s, p) => s + (Number(p.added_base_stock) || 0), 0));
     const newCount = list.filter((p) => p.is_new_product).length;
 
+    // Kelompokkan item pembelian per nota/faktur (batch_id)
+    const groups = [];
+    const byBatch = new Map();
+    for (const pb of list) {
+      const key = pb.batch_id || pb.id;
+      let g = byBatch.get(key);
+      if (!g) {
+        g = {
+          key,
+          invoiceNo: pb.invoice_no || '',
+          supplier: pb.supplier || '',
+          createdAt: pb.created_at,
+          buyerName: pb.buyer_name || '',
+          note: pb.note || '',
+          totalCost: 0,
+          items: [],
+        };
+        byBatch.set(key, g);
+        groups.push(g);
+      }
+      g.items.push(pb);
+      g.totalCost += Number(pb.cost) || 0;
+    }
+
     $('#purchaseStats').innerHTML = `
       <div class="stat">
-        <div class="stat-label">Total Pembelian</div>
-        <div class="stat-value">${num(list.length)}</div>
-        <div class="stat-sub">${newCount ? `${num(newCount)} produk baru` : 'Periode terpilih'}</div>
+        <div class="stat-label">Total Nota Pembelian</div>
+        <div class="stat-value">${num(groups.length)}</div>
+        <div class="stat-sub">${num(list.length)} item${newCount ? ` · ${num(newCount)} produk baru` : ''}</div>
       </div>
       <div class="stat">
         <div class="stat-label">Total Biaya Beli</div>
@@ -2079,34 +2204,44 @@
       </div>`;
 
     const container = $('#purchaseList');
-    if (!list.length) {
+    if (!groups.length) {
       container.innerHTML = `<div class="empty">
         <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h4l2.4 12.2a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/></svg>
         Belum ada catatan pembelian pada filter ini</div>`;
       return;
     }
 
-    container.innerHTML = list.map((pb) => {
-      const convInfo = pb.conversion > 1 ? ` (+${fmtQty(pb.added_base_stock)} dasar)` : '';
-      return `
-        <div class="hrow">
-          <div>
-            <div class="hrow-top">
-              <span class="pill ${pb.is_new_product ? 'ok' : 'info'}">${pb.is_new_product ? 'Produk Baru' : 'Tambah Stok'}</span>
-              <span class="lrow-user">${esc(pb.product_name)}</span>
-              <span class="hrow-meta">${fmtDateTime(pb.created_at)}${pb.buyer_name ? ` · Oleh: ${esc(pb.buyer_name)}` : ''}</span>
-            </div>
-            <div class="hrow-items">
-              Supplier: <strong>${esc(pb.supplier)}</strong> · Masuk: <strong>+${fmtQty(pb.qty)} ${esc(pb.unit || 'satuan')}</strong>${esc(convInfo)} · Kategori: ${esc(pb.category)}${pb.sell_price > 0 ? ` · Harga jual: ${rp(pb.sell_price)}` : ''}
-            </div>
-            ${pb.note ? `<div class="lrow-meta">Catatan: ${esc(pb.note)}</div>` : ''}
+    container.innerHTML = groups.map((g) => `
+      <div class="hrow">
+        <div>
+          <div class="hrow-top">
+            ${g.invoiceNo ? `<span class="hrow-no">${esc(g.invoiceNo)}</span>` : '<span class="pill neutral">Tanpa No. Faktur</span>'}
+            <span class="lrow-user">${esc(g.supplier)}</span>
+            <span class="pill neutral">${g.items.length} item</span>
+            <span class="hrow-meta">${fmtDateTime(g.createdAt)}${g.buyerName ? ` · Oleh: ${esc(g.buyerName)}` : ''}</span>
           </div>
-          <div class="hrow-right">
-            <div class="hrow-total">${rp(pb.cost)}</div>
-            <span class="muted">Biaya beli</span>
+          ${g.note ? `<div class="lrow-meta">Catatan: ${esc(g.note)}</div>` : ''}
+          <div class="pbatch-items">
+            ${g.items.map((pb) => {
+              const convInfo = pb.conversion > 1 ? ` (+${fmtQty(pb.added_base_stock)} dasar)` : '';
+              return `
+                <div class="pbatch-item">
+                  <div class="pbatch-item-left">
+                    <span class="pill ${pb.is_new_product ? 'ok' : 'info'}">${pb.is_new_product ? 'Baru' : 'Restok'}</span>
+                    <strong>${esc(pb.product_name)}</strong>
+                    <span>+${fmtQty(pb.qty)} ${esc(pb.unit || 'satuan')}${esc(convInfo)}</span>
+                    <span class="muted">· ${esc(pb.category)}${pb.sell_price > 0 ? ` · Jual ${rp(pb.sell_price)}` : ''}</span>
+                  </div>
+                  <span class="pbatch-item-cost">${rp(pb.cost)}</span>
+                </div>`;
+            }).join('')}
           </div>
-        </div>`;
-    }).join('');
+        </div>
+        <div class="hrow-right">
+          <div class="hrow-total">${rp(g.totalCost)}</div>
+          <span class="muted">Total nota</span>
+        </div>
+      </div>`).join('');
   }
 
   async function loadAndRenderPurchases() {
@@ -2126,7 +2261,7 @@
         updateLowStockBadge();
       }
       populatePurchaseDatalists();
-      syncPurchaseFormMatch();
+      syncAllPurchaseRowMatches();
       if (activeFeature === 'pembelian') renderPurchases();
     } catch (err) {
       $('#purchaseList').innerHTML = `<div class="empty">${esc(err.message)}</div>`;
@@ -2140,9 +2275,10 @@
     const list = filteredPurchases();
     if (!list.length) return toast('Tidak ada data pembelian untuk diekspor');
 
-    const headers = ['Tanggal', 'Supplier', 'Nama Barang', 'Kategori', 'Jumlah', 'Satuan', 'Stok Dasar Masuk', 'Harga Jual', 'Biaya Beli', 'Tipe', 'Petugas', 'Catatan'];
+    const headers = ['Tanggal', 'No. Faktur / Nota', 'Supplier', 'Nama Barang', 'Kategori', 'Jumlah', 'Satuan', 'Stok Dasar Masuk', 'Harga Jual', 'Biaya Beli', 'Tipe', 'Petugas', 'Catatan'];
     const rows = list.map((pb) => [
       fmtDateTime(pb.created_at),
+      pb.invoice_no || '',
       pb.supplier || '',
       pb.product_name || '',
       pb.category || '',
@@ -2919,72 +3055,104 @@
     else if (activeFeature === 'kasir' || activeFeature === 'produk') refreshProductsSilent();
   });
 
-  // Pembelian events
+  // Pembelian multi-item events
   const pForm = $('#purchaseForm');
-  pForm.elements.name.addEventListener('input', syncPurchaseFormMatch);
-  pForm.elements.name.addEventListener('change', syncPurchaseFormMatch);
-  $('#purchaseUnitSelect').addEventListener('change', () => {
-    if (!matchedPurchaseProduct) return;
-    const u = getUnits(matchedPurchaseProduct).find((x) => x.id === $('#purchaseUnitSelect').value);
-    if (u) pForm.elements.price.value = u.price > 0 ? num(u.price) : '';
+  const pItemsEl = $('#purchaseItems');
+  $('#btnAddPurchaseItem').addEventListener('click', () => {
+    addPurchaseItemRow({ focus: true });
   });
-  pForm.elements.price.addEventListener('input', (e) => {
-    const v = digits(e.target.value); e.target.value = v ? num(v) : '';
+  pItemsEl.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-pitem-del]');
+    if (!delBtn || delBtn.disabled) return;
+    const row = delBtn.closest('.pitem-card');
+    if (row && pItemsEl.querySelectorAll('.pitem-card').length > 1) {
+      row.remove();
+      updatePurchaseRowMeta();
+    }
   });
-  pForm.elements.cost.addEventListener('input', (e) => {
-    const v = digits(e.target.value); e.target.value = v ? num(v) : '';
+  pItemsEl.addEventListener('input', (e) => {
+    const t = e.target;
+    const pf = t.dataset.pf;
+    if (!pf) return;
+    const row = t.closest('.pitem-card');
+    if (pf === 'name') {
+      syncPurchaseRowMatch(row);
+    } else if (pf === 'price') {
+      const v = digits(t.value); t.value = v ? num(v) : '';
+    } else if (pf === 'cost') {
+      const v = digits(t.value); t.value = v ? num(v) : '';
+      updatePurchaseDraftSummary();
+    } else if (pf === 'stock') {
+      t.value = sanitizeDecimalInput(t.value);
+    }
   });
-  pForm.elements.stock.addEventListener('input', (e) => {
-    e.target.value = sanitizeDecimalInput(e.target.value);
+  pItemsEl.addEventListener('change', (e) => {
+    const t = e.target;
+    const pf = t.dataset.pf;
+    if (!pf) return;
+    const row = t.closest('.pitem-card');
+    if (pf === 'name') {
+      syncPurchaseRowMatch(row);
+    } else if (pf === 'unitId' && row?.dataset.matchedPid) {
+      const prod = findProduct(row.dataset.matchedPid);
+      if (prod) {
+        const u = getUnits(prod).find((x) => x.id === t.value);
+        const priceInp = $('[data-pf="price"]', row);
+        if (u && priceInp) priceInp.value = u.price > 0 ? num(u.price) : '';
+      }
+    }
   });
   pForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!hasFeature('pembelian')) return;
     const f = e.target.elements;
-    const name = f.name.value.trim();
+    const invoiceNo = f.invoiceNo.value.trim();
     const supplier = f.supplier.value.trim();
-    const category = f.category.value.trim() || 'Lainnya';
-    const stock = parseDecimal(f.stock.value);
-    const priceRaw = f.price.value.trim();
-    const price = priceRaw ? digits(priceRaw) : 0;
-    const cost = digits(f.cost.value);
     const note = f.note.value.trim();
-
-    if (!name) return toast('Nama barang wajib diisi');
     if (!supplier) return toast('Nama supplier wajib diisi');
-    if (!Number.isFinite(stock) || stock <= 0) return toast('Masukkan jumlah stok masuk lebih dari 0');
 
-    const payload = {
-      name,
-      category,
-      stock,
-      supplier,
-      cost,
-      note,
-    };
-    if (priceRaw !== '') payload.price = price;
-    if (matchedPurchaseProduct) {
-      payload.productId = matchedPurchaseProduct.id;
-      payload.unitId = $('#purchaseUnitSelect').value || null;
-    } else {
-      payload.unit = f.unit.value.trim();
+    const rows = [...pItemsEl.querySelectorAll('.pitem-card')];
+    if (!rows.length) return toast('Tambahkan minimal satu item barang');
+
+    const items = [];
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const name = ($('[data-pf="name"]', row)?.value || '').trim();
+      const category = ($('[data-pf="category"]', row)?.value || '').trim() || 'Lainnya';
+      const stock = parseDecimal($('[data-pf="stock"]', row)?.value || '');
+      const priceRaw = ($('[data-pf="price"]', row)?.value || '').trim();
+      const cost = digits($('[data-pf="cost"]', row)?.value || '');
+
+      if (!name) return toast(`Item #${i + 1}: Nama barang wajib diisi`);
+      if (!Number.isFinite(stock) || stock <= 0) return toast(`Item #${i + 1}: Masukkan jumlah stok masuk lebih dari 0`);
+
+      const itemPayload = { name, category, stock, cost };
+      if (priceRaw !== '') itemPayload.price = digits(priceRaw);
+      if (row.dataset.matchedPid) {
+        itemPayload.productId = row.dataset.matchedPid;
+        itemPayload.unitId = $('[data-pf="unitId"]', row)?.value || null;
+      } else {
+        itemPayload.unit = ($('[data-pf="unit"]', row)?.value || '').trim();
+      }
+      items.push(itemPayload);
     }
 
     const btn = e.target.querySelector('button[type="submit"]');
     btn.disabled = true;
     try {
-      const data = await api('/api/purchases', { method: 'POST', body: payload });
+      const data = await api('/api/purchases', {
+        method: 'POST',
+        body: { invoiceNo, supplier, note, items },
+      });
       purchasesCache = data.purchases || purchasesCache;
       purchaseSuppliers = data.suppliers || purchaseSuppliers;
       if (Array.isArray(data.products)) applyProducts(data.products);
-      const wasNew = Boolean(data.purchase && data.purchase.is_new_product);
-      matchedPurchaseProduct = null;
-      e.target.reset();
+      resetPurchaseForm();
       populatePurchaseDatalists();
-      syncPurchaseFormMatch();
       renderPurchases();
-      f.name.focus();
-      toast(wasNew ? 'Pembelian disimpan — produk baru masuk ke Pengelolaan Produk' : 'Pembelian disimpan — stok produk berhasil ditambah');
+      f.invoiceNo.focus();
+      const cnt = data.count || items.length;
+      toast(`Pembelian (${cnt} item) disimpan — stok Pengelolaan Produk diperbarui`);
     } catch (err) {
       toast(err.message);
     } finally {

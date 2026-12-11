@@ -116,9 +116,11 @@ create index if not exists activity_logs_created_at_idx
 create index if not exists activity_logs_category_created_at_idx
   on public.activity_logs (category, created_at desc);
 
--- 9. Tabel Pembelian (kulakan / stok masuk dari supplier)
+-- 9. Tabel Pembelian (kulakan / stok masuk dari supplier, mendukung multi-item per faktur)
 create table if not exists public.purchases (
   id text primary key,
+  batch_id text not null default '',
+  invoice_no text not null default '',
   created_at timestamptz not null default now(),
   buyer_id text,
   buyer_name text not null default '',
@@ -143,6 +145,12 @@ create index if not exists purchases_created_at_idx
 
 create index if not exists purchases_product_id_idx
   on public.purchases (product_id);
+
+create index if not exists purchases_batch_id_idx
+  on public.purchases (batch_id);
+
+create index if not exists purchases_invoice_no_idx
+  on public.purchases (invoice_no);
 
 -- =====================================================================
 -- Row Level Security (RLS)
