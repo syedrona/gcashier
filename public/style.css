@@ -62,28 +62,36 @@ input, select, textarea { font: inherit; color: inherit; }
   border-bottom: 1px solid var(--line);
   box-shadow: 0 2px 10px -6px rgba(29, 38, 33, .12);
 }
-.header-left {
-  display: flex; align-items: center; gap: 14px; min-width: 0;
-}
 .header-mobile-page { display: none; }
 
 .side-toggle {
-  position: relative;
-  width: 34px; height: 34px; border-radius: 999px; flex-shrink: 0;
+  position: fixed;
+  top: calc(var(--header-h) + 18px);
+  left: calc(var(--sidebar-w) - 14px);
+  z-index: 35;
+  width: 28px; height: 28px; border-radius: 999px;
   display: inline-grid; place-items: center;
-  background: var(--paper); border: 1px solid var(--line);
+  background: var(--surface); border: 1px solid var(--line-2);
   color: var(--ink-2);
-  transition: background .16s, border-color .16s, color .16s, transform .12s;
+  box-shadow: 0 2px 8px -2px rgba(29, 38, 33, .16);
+  transition: left .22s ease, width .18s ease, height .18s ease, border-radius .18s ease, background .16s, border-color .16s, color .16s, transform .12s;
 }
 .side-toggle:hover {
-  background: var(--accent-soft); border-color: #c8dcd0; color: var(--accent);
+  background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
 }
-.side-toggle:active { transform: scale(.94); }
+.side-toggle:active { transform: scale(.93); }
 .side-toggle svg { transition: transform .22s ease; }
+body.sidebar-hidden .side-toggle {
+  left: 0;
+  width: 26px; height: 36px;
+  border-left: none;
+  border-radius: 0 999px 999px 0;
+  padding-right: 2px;
+}
 body.sidebar-hidden .side-toggle svg { transform: rotate(180deg); }
 .side-toggle .toggle-badge {
   display: none;
-  position: absolute; top: -5px; right: -5px;
+  position: absolute; top: -6px; right: -7px;
   min-width: 17px; height: 17px; padding: 0 4px; font-size: 10px;
 }
 body.sidebar-hidden .side-toggle .toggle-badge:not([hidden]) { display: inline-grid; }
@@ -105,6 +113,7 @@ body.sidebar-hidden .side-toggle .toggle-badge:not([hidden]) { display: inline-g
   body.sidebar-hidden .sidebar {
     width: 0; padding: 0; border-right: none; overflow: hidden; opacity: 0; pointer-events: none;
   }
+  body.sidebar-hidden .main-stage { padding-left: 42px; }
 }
 
 .sidebar {
@@ -1136,7 +1145,7 @@ body:not(.locked) .login { display: none; }
   .app-header {
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
   }
-  .app-header .side-toggle { display: none !important; }
+  .side-toggle { display: none !important; }
   .app-header .btn.menu-toggle { display: inline-flex; }
   .app-header .brand-mark { width: 40px; height: 40px; border-radius: 11px; }
   .app-header .brand h1 { font-size: 16.5px; }
@@ -1431,7 +1440,7 @@ body:not(.locked) .login { display: none; }
     margin: 0 !important; padding: 0 !important;
     background: #fff !important; overflow: visible !important;
   }
-  .login, .app, .app-header, .toast, .nav-backdrop, .sidebar, .mobile-cart-bar, .receipt-actions, .paper-hint { display: none !important; }
+  .login, .app, .app-header, .side-toggle, .toast, .nav-backdrop, .sidebar, .mobile-cart-bar, .receipt-actions, .paper-hint { display: none !important; }
   #receiptModal {
     position: static !important; display: block !important; inset: auto !important;
     padding: 0 !important; margin: 0 !important;
