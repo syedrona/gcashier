@@ -13,6 +13,7 @@ module.exports = async function handler(req, res) {
 
     const body = await readBody(req);
     const cash = Math.floor(Number(body.cash) || 0);
+    const buyer = String(body.buyer || '').trim().slice(0, 120);
     const rawItems = Array.isArray(body.items) ? body.items : [];
     const items = rawItems
       .map((i) => ({
@@ -29,6 +30,7 @@ module.exports = async function handler(req, res) {
       p_cashier_username: user.username,
       p_cash: cash,
       p_items: items,
+      p_buyer: buyer,
     });
 
     const products = await sb.getProducts();

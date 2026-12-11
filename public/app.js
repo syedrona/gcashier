@@ -7,7 +7,7 @@
   'use strict';
 
   const LOW_STOCK = 5;
-  const MIN_RECEIPT_ROWS = 9;
+  const MIN_RECEIPT_ROWS = 8;
   const SIDEBAR_STORAGE_KEY = 'gcashier_sidebar_hidden';
 
   const FEATURES = [
@@ -532,7 +532,7 @@
   const el = {
     grid: $('#grid'), chips: $('#chips'), search: $('#search'),
     cartItems: $('#cartItems'), cartCount: $('#cartCount'), total: $('#total'),
-    cash: $('#cash'), quickCash: $('#quickCash'), change: $('#change'), changeRow: $('#changeRow'),
+    buyer: $('#buyer'), cash: $('#cash'), quickCash: $('#quickCash'), change: $('#change'), changeRow: $('#changeRow'),
     btnPay: $('#btnPay'), receipt: $('#receipt'), toast: $('#toast'),
     lowStockBadge: $('#lowStockBadge'), menuLowBadge: $('#menuLowBadge'), showSidebarBadge: $('#showSidebarBadge'),
     btnMenu: $('#btnMenu'), btnHideSidebar: $('#btnHideSidebar'), btnShowSidebar: $('#btnShowSidebar'),
@@ -619,6 +619,7 @@
       if (res.status === 401 && !skipAuthReset && currentUser) {
         currentUser = null;
         cart.clear();
+        if (el.buyer) el.buyer.value = '';
         el.cash.value = '';
         renderCart();
         closeModals();
@@ -975,6 +976,7 @@
     } catch {}
     currentUser = null;
     cart.clear();
+    if (el.buyer) el.buyer.value = '';
     el.cash.value = '';
     $('#loginError').textContent = '';
     closeModals();
@@ -1229,10 +1231,12 @@
         method: 'POST',
         body: {
           cash,
+          buyer: (el.buyer?.value || '').trim(),
           items: lines.map(({ p, u, qty }) => ({ id: p.id, unitId: u.id, qty })),
         },
       });
       cart.clear();
+      if (el.buyer) el.buyer.value = '';
       el.cash.value = '';
       applyProducts(data.products);
       openReceipt(data.transaction, false);
@@ -1284,17 +1288,20 @@
 
     el.receipt.innerHTML = `
       <header class="r-top">
-        <div class="r-brand">
-          <div class="r-logo"><img src="/logo.png" alt="Logo" /></div>
-          <div>
-            <h3>${esc(settings.name)}</h3>
-            ${contact.map((c) => `<p>${esc(c)}</p>`).join('')}
+        <div class="r-left">
+          <div class="r-brand">
+            <div class="r-logo"><img src="/logo.png" alt="Logo" /></div>
+            <div>
+              <h3>${esc(settings.name)}</h3>
+              ${contact.map((c) => `<p>${esc(c)}</p>`).join('')}
+            </div>
           </div>
+          <div class="r-no"><span>No.</span><strong>${esc(tx.no)}</strong></div>
         </div>
         <div class="r-doc">
           <div class="r-title">Struk Pembayaran${tx.voided ? '<span class="r-void">Dibatalkan</span>' : ''}</div>
           <dl class="r-meta">
-            <dt>No.</dt><dd>${esc(tx.no)}</dd>
+            <dt>Pembeli</dt><dd>${tx.buyer ? esc(tx.buyer) : '&nbsp;'}</dd>
             <dt>Tanggal</dt><dd>${when}</dd>
             ${tx.cashier ? `<dt>Kasir</dt><dd>${esc(tx.cashier)}</dd>` : ''}
           </dl>
@@ -1383,13 +1390,16 @@
 
     const when = fmtDateTime(tx.date);
     const contact = [settings.address, settings.phone && `Telp. ${settings.phone}`].filter(Boolean);
-    const meta = [['No.', tx.no], ['Tanggal', when], ...(tx.cashier ? [['Kasir', tx.cashier]] : [])];
+    const meta = [['Pembeli', tx.buyer || ''], ['Tanggal', when], ...(tx.cashier ? [['Kasir', tx.cashier]] : [])];
 
     const nameLH = 20 * 1.15;
     const brandH = nameLH + 2 + contact.length * LH(11);
+    const brandRowH = Math.max(48, brandH);
+    const noLineH = LH(11);
+    const leftH = brandRowH + 5 + noLineH;
     const titleH = LH(10), metaH = LH(11);
     const docH = titleH + 5 + meta.length * metaH + (meta.length - 1);
-    const headH = Math.max(48, brandH, docH);
+    const headH = Math.max(leftH, docH);
 
     // 5 kolom: Nama Barang | Jumlah | Satuan | Harga | Total
     const C5 = 120, C4 = 112, C3 = 88, C2 = 64;
@@ -1400,7 +1410,7 @@
       return { i, prodName, unit, lines: wrap(F.td, prodName, nameMax) };
     });
     const fillerCount = Math.max(0, MIN_RECEIPT_ROWS - rows.length);
-    const emptyRowH = 26;
+    const emptyRowH = 24;
     const thH = 5 + LH(9.5) + 6;
     const rowsH = rows.reduce((s, r) => s + 10 + r.lines.length * tdLH, 0) + fillerCount * emptyRowH;
 
@@ -1435,18 +1445,24 @@
       c.beginPath(); c.moveTo(xa, y); c.lineTo(xb, y); c.stroke(); c.restore();
     };
 
+    const leftTop = PT + (headH - leftH);
     try {
       const logo = await loadImage('/logo.png');
-      c.drawImage(logo, x0, PT + (headH - 48) / 2, 48, 48);
+      c.drawImage(logo, x0, leftTop + (brandRowH - 48) / 2, 48, 48);
     } catch {}
 
     const bx = x0 + 48 + 12;
-    let by = PT + (headH - brandH) / 2;
+    let by = leftTop + (brandRowH - brandH) / 2;
     text(settings.name, bx, by + nameLH / 2, F.name, INK);
     by += nameLH + 2;
     for (const t of contact) { text(t, bx, by + LH(11) / 2, F.contact, MUTED); by += LH(11); }
 
-    let dy = PT + (headH - docH) / 2;
+    // Nomor nota di kiri bawah logo & nomor telepon
+    const noY = leftTop + brandRowH + 5 + noLineH / 2;
+    text('No.', x0, noY, F.dt, SOFT);
+    text(tx.no, x0 + tw(F.dt, 'No.') + 8, noY, F.dd, INK);
+
+    let dy = PT + (headH - docH);
     const titleY = dy + titleH / 2;
     let titleRight = x1;
     if (tx.voided) {
@@ -1567,6 +1583,7 @@
 
   function newTransaction() {
     cart.clear();
+    if (el.buyer) el.buyer.value = '';
     el.cash.value = '';
     renderCart();
     closeModals();
@@ -2327,7 +2344,7 @@
       }
       if (!inDateFilter(tx.date, historyPeriod, historyFrom, historyTo)) return false;
       if (q) {
-        const hay = `${tx.no} ${tx.cashier || ''} ${(tx.items || []).map((i) => i.name).join(' ')}`.toLowerCase();
+        const hay = `${tx.no} ${tx.cashier || ''} ${tx.buyer || ''} ${(tx.items || []).map((i) => i.name).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -2394,7 +2411,7 @@
             <div class="hrow-top">
               <span class="hrow-no">${esc(tx.no)}</span>
               ${tx.voided ? '<span class="pill void">Dibatalkan</span>' : ''}
-              <span class="hrow-meta">${fmtDateTime(tx.date)}${tx.cashier ? ` · Kasir: ${esc(tx.cashier)}` : ''}</span>
+              <span class="hrow-meta">${fmtDateTime(tx.date)}${tx.buyer ? ` · Pembeli: ${esc(tx.buyer)}` : ''}${tx.cashier ? ` · Kasir: ${esc(tx.cashier)}` : ''}</span>
             </div>
             <div class="hrow-items">${fmtQty(qtyTotal)} item · ${esc(preview)}${esc(extra)}</div>
           </div>
@@ -2447,7 +2464,7 @@
   /* ---------- Export Data (CSV & XLSX) ---------- */
   function buildExportDataset() {
     const valid = filteredHistory().filter((tx) => !tx.voided);
-    const headers = ['No. Struk', 'Tanggal', 'Kasir', 'Nama Barang', 'Jumlah', 'Harga Satuan', 'Total', 'Tunai', 'Kembalian'];
+    const headers = ['No. Struk', 'Tanggal', 'Pembeli', 'Kasir', 'Nama Barang', 'Jumlah', 'Harga Satuan', 'Total', 'Tunai', 'Kembalian'];
     const rows = [];
 
     for (const tx of valid) {
@@ -2466,6 +2483,7 @@
         rows.push([
           tx.no,
           fmtDateTime(tx.date),
+          tx.buyer || '',
           tx.cashier || '',
           cleanName,
           qty,
@@ -3023,8 +3041,8 @@
   });
 
   $('#btnClear').addEventListener('click', () => {
-    if (!cart.size) return;
-    cart.clear(); el.cash.value = ''; renderCart(); toast('Pesanan dikosongkan');
+    if (!cart.size && !(el.buyer?.value || '').trim()) return;
+    cart.clear(); if (el.buyer) el.buyer.value = ''; el.cash.value = ''; renderCart(); toast('Pesanan dikosongkan');
   });
 
   el.cash.addEventListener('input', () => {

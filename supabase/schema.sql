@@ -67,6 +67,7 @@ create table if not exists public.transactions (
   created_at timestamptz not null default now(),
   cashier text not null default '',
   cashier_username text not null default '',
+  buyer text not null default '',
   items jsonb not null default '[]'::jsonb,
   total integer not null check (total >= 0),
   cash integer not null check (cash >= 0),
@@ -173,7 +174,8 @@ create or replace function public.rpc_checkout(
   p_cashier text,
   p_cashier_username text,
   p_cash integer,
-  p_items jsonb
+  p_items jsonb,
+  p_buyer text default ''
 )
 returns jsonb
 language plpgsql
@@ -334,11 +336,12 @@ begin
   v_no := 'INV-' || v_day || '-' || lpad(v_seq::text, 4, '0');
 
   insert into public.transactions (
-    no, cashier, cashier_username, items, total, cash, change_amount, voided
+    no, cashier, cashier_username, buyer, items, total, cash, change_amount, voided
   ) values (
     v_no,
     coalesce(p_cashier, ''),
     coalesce(p_cashier_username, ''),
+    coalesce(trim(p_buyer), ''),
     v_items,
     v_total,
     p_cash,
@@ -352,6 +355,7 @@ begin
     'date', v_tx.created_at,
     'cashier', v_tx.cashier,
     'cashierUsername', v_tx.cashier_username,
+    'buyer', v_tx.buyer,
     'items', v_tx.items,
     'total', v_tx.total,
     'cash', v_tx.cash,
@@ -420,6 +424,7 @@ begin
     'date', v_tx.created_at,
     'cashier', v_tx.cashier,
     'cashierUsername', v_tx.cashier_username,
+    'buyer', v_tx.buyer,
     'items', v_tx.items,
     'total', v_tx.total,
     'cash', v_tx.cash,
@@ -431,8 +436,8 @@ begin
 end;
 $$;
 
-revoke all on function public.rpc_checkout(text, text, integer, jsonb) from public, anon, authenticated;
-grant execute on function public.rpc_checkout(text, text, integer, jsonb) to service_role;
+revoke all on function public.rpc_checkout(text, text, integer, jsonb, text) from public, anon, authenticated;
+grant execute on function public.rpc_checkout(text, text, integer, jsonb, text) to service_role;
 
 revoke all on function public.rpc_void_transaction(text, text) from public, anon, authenticated;
 grant execute on function public.rpc_void_transaction(text, text) to service_role;
