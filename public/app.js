@@ -7,7 +7,7 @@
   'use strict';
 
   const LOW_STOCK = 5;
-  const MIN_RECEIPT_ROWS = 10;
+  const MIN_RECEIPT_ROWS = 9;
   const SIDEBAR_STORAGE_KEY = 'gcashier_sidebar_hidden';
 
   const FEATURES = [
