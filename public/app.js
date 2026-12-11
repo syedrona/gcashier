@@ -535,7 +535,7 @@
     buyer: $('#buyer'), cash: $('#cash'), quickCash: $('#quickCash'), change: $('#change'), changeRow: $('#changeRow'),
     btnPay: $('#btnPay'), receipt: $('#receipt'), toast: $('#toast'),
     lowStockBadge: $('#lowStockBadge'), menuLowBadge: $('#menuLowBadge'), showSidebarBadge: $('#showSidebarBadge'),
-    btnMenu: $('#btnMenu'), btnHideSidebar: $('#btnHideSidebar'), btnShowSidebar: $('#btnShowSidebar'),
+    btnMenu: $('#btnMenu'), btnToggleSidebar: $('#btnToggleSidebar'),
     sidebar: $('#sidebar'), sideNav: $('#sideNav'), navBackdrop: $('#navBackdrop'),
     mobileCartBar: $('#mobileCartBar'), mcbCount: $('#mcbCount'),
     mcbTotal: $('#mcbTotal'), mcbMeta: $('#mcbMeta'), cartSection: $('#cartSection'),
@@ -670,9 +670,19 @@
     document.title = currentUser ? `${featLabel} · ${settings.name}` : `Masuk · ${settings.name}`;
   }
 
+  function syncSidebarToggle() {
+    document.body.classList.toggle('sidebar-hidden', sidebarHidden);
+    if (el.btnToggleSidebar) {
+      const label = sidebarHidden ? 'Tampilkan menu' : 'Sembunyikan menu';
+      el.btnToggleSidebar.title = label;
+      el.btnToggleSidebar.setAttribute('aria-label', label);
+      el.btnToggleSidebar.setAttribute('aria-expanded', String(!sidebarHidden));
+    }
+  }
+
   function setSidebarHidden(hidden) {
     sidebarHidden = Boolean(hidden);
-    document.body.classList.toggle('sidebar-hidden', sidebarHidden);
+    syncSidebarToggle();
     try { localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarHidden ? '1' : '0'); } catch {}
   }
 
@@ -939,7 +949,7 @@
   }
 
   async function bootstrap() {
-    document.body.classList.toggle('sidebar-hidden', sidebarHidden);
+    syncSidebarToggle();
     $('#historyFrom').value = historyFrom;
     $('#historyTo').value = historyTo;
     $('#purchaseFrom').value = purchaseFrom;
@@ -2951,8 +2961,7 @@
   });
 
   // Desktop hide/show sidebar & mobile sandwich drawer & mobile cart jump bar
-  if (el.btnHideSidebar) el.btnHideSidebar.addEventListener('click', () => setSidebarHidden(true));
-  if (el.btnShowSidebar) el.btnShowSidebar.addEventListener('click', () => setSidebarHidden(false));
+  if (el.btnToggleSidebar) el.btnToggleSidebar.addEventListener('click', () => setSidebarHidden(!sidebarHidden));
   if (el.btnMenu) el.btnMenu.addEventListener('click', toggleNav);
   if ($('#btnCloseNav')) $('#btnCloseNav').addEventListener('click', closeNav);
   if (el.navBackdrop) el.navBackdrop.addEventListener('click', closeNav);
