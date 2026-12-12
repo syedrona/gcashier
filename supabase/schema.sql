@@ -69,6 +69,7 @@ create table if not exists public.transactions (
   cashier_username text not null default '',
   buyer text not null default '',
   items jsonb not null default '[]'::jsonb,
+  discount integer not null default 0 check (discount >= 0),
   total integer not null check (total >= 0),
   cash integer not null check (cash >= 0),
   change_amount integer not null check (change_amount >= 0),
@@ -175,7 +176,8 @@ create or replace function public.rpc_checkout(
   p_cashier_username text,
   p_cash integer,
   p_items jsonb,
-  p_buyer text default ''
+  p_buyer text default '',
+  p_discount integer default 0
 )
 returns jsonb
 language plpgsql
@@ -188,6 +190,8 @@ declare
   v_prod public.products%rowtype;
   v_unit public.product_units%rowtype;
   v_items jsonb := '[]'::jsonb;
+  v_subtotal integer := 0;
+  v_discount integer := 0;
   v_total integer := 0;
   v_line_total integer;
   v_display_name text;
@@ -307,7 +311,7 @@ begin
   loop
     select * into v_prod from public.products where id = v_line.product_id;
     v_line_total := round(v_line.price * v_line.qty)::integer;
-    v_total := v_total + v_line_total;
+    v_subtotal := v_subtotal + v_line_total;
     v_display_name := case
       when coalesce(v_line.unit, '') <> '' then v_prod.name || ' ' || replace(v_line.unit, ' ', chr(160))
       else v_prod.name
@@ -326,6 +330,9 @@ begin
     ));
   end loop;
 
+  v_discount := least(greatest(coalesce(p_discount, 0), 0), v_subtotal);
+  v_total := v_subtotal - v_discount;
+
   if p_cash is null or p_cash < v_total then
     raise exception 'INSUFFICIENT_CASH';
   end if;
@@ -341,13 +348,14 @@ begin
   v_no := 'INV-' || v_day || '-' || lpad(v_seq::text, 4, '0');
 
   insert into public.transactions (
-    no, cashier, cashier_username, buyer, items, total, cash, change_amount, voided
+    no, cashier, cashier_username, buyer, items, discount, total, cash, change_amount, voided
   ) values (
     v_no,
     coalesce(p_cashier, ''),
     coalesce(p_cashier_username, ''),
     coalesce(trim(p_buyer), ''),
     v_items,
+    v_discount,
     v_total,
     p_cash,
     p_cash - v_total,
@@ -362,6 +370,8 @@ begin
     'cashierUsername', v_tx.cashier_username,
     'buyer', v_tx.buyer,
     'items', v_tx.items,
+    'subtotal', v_tx.total + v_tx.discount,
+    'discount', v_tx.discount,
     'total', v_tx.total,
     'cash', v_tx.cash,
     'change', v_tx.change_amount,
@@ -431,6 +441,8 @@ begin
     'cashierUsername', v_tx.cashier_username,
     'buyer', v_tx.buyer,
     'items', v_tx.items,
+    'subtotal', v_tx.total + v_tx.discount,
+    'discount', v_tx.discount,
     'total', v_tx.total,
     'cash', v_tx.cash,
     'change', v_tx.change_amount,
@@ -441,8 +453,8 @@ begin
 end;
 $$;
 
-revoke all on function public.rpc_checkout(text, text, integer, jsonb, text) from public, anon, authenticated;
-grant execute on function public.rpc_checkout(text, text, integer, jsonb, text) to service_role;
+revoke all on function public.rpc_checkout(text, text, integer, jsonb, text, integer) from public, anon, authenticated;
+grant execute on function public.rpc_checkout(text, text, integer, jsonb, text, integer) to service_role;
 
 revoke all on function public.rpc_void_transaction(text, text) from public, anon, authenticated;
 grant execute on function public.rpc_void_transaction(text, text) to service_role;

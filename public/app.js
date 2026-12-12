@@ -542,7 +542,8 @@
 
   const el = {
     grid: $('#grid'), chips: $('#chips'), search: $('#search'),
-    cartItems: $('#cartItems'), cartCount: $('#cartCount'), total: $('#total'),
+    cartItems: $('#cartItems'), cartCount: $('#cartCount'),
+    subtotalRow: $('#subtotalRow'), subtotal: $('#subtotal'), discount: $('#discount'), total: $('#total'),
     buyer: $('#buyer'), cash: $('#cash'), quickCash: $('#quickCash'), change: $('#change'), changeRow: $('#changeRow'),
     btnPay: $('#btnPay'), receipt: $('#receipt'), toast: $('#toast'),
     lowStockBadge: $('#lowStockBadge'), menuLowBadge: $('#menuLowBadge'), showSidebarBadge: $('#showSidebarBadge'),
@@ -601,7 +602,13 @@
     const found = findUnit(uid);
     return found ? { p: found.p, u: found.u, qty } : null;
   }).filter(Boolean);
-  const cartTotal = () => cartLines().reduce((s, l) => s + Math.round(l.u.price * l.qty), 0);
+  const cartSubtotal = () => cartLines().reduce((s, l) => s + Math.round(l.u.price * l.qty), 0);
+  const cartDiscount = () => {
+    const sub = cartSubtotal();
+    const raw = digits(el.discount?.value || '');
+    return Math.min(Math.max(0, raw), sub);
+  };
+  const cartTotal = () => Math.max(0, cartSubtotal() - cartDiscount());
   const stockState = (stock) => (stock <= 0 ? 'out' : stock <= LOW_STOCK ? 'low' : 'ok');
 
   /* ---------- API Client ---------- */
@@ -631,6 +638,7 @@
         currentUser = null;
         cart.clear();
         if (el.buyer) el.buyer.value = '';
+        if (el.discount) el.discount.value = '';
         el.cash.value = '';
         renderCart();
         closeModals();
@@ -998,6 +1006,7 @@
     currentUser = null;
     cart.clear();
     if (el.buyer) el.buyer.value = '';
+    if (el.discount) el.discount.value = '';
     el.cash.value = '';
     $('#loginError').textContent = '';
     closeModals();
@@ -1217,7 +1226,14 @@
   }
 
   function renderTotals() {
-    const total = cartTotal();
+    const lines = cartLines();
+    const sub = cartSubtotal();
+    const disc = cartDiscount();
+    const total = Math.max(0, sub - disc);
+    if (el.subtotalRow && el.subtotal) {
+      el.subtotalRow.hidden = !(lines.length && disc > 0);
+      el.subtotal.textContent = rp(sub);
+    }
     el.total.textContent = rp(total);
 
     const cash = digits(el.cash.value);
@@ -1231,8 +1247,9 @@
       el.changeRow.firstElementChild.textContent = 'Kembalian';
       el.change.textContent = rp(Math.max(diff, 0));
     }
-    el.btnPay.disabled = paying || !(total > 0 && cash >= total);
+    el.btnPay.disabled = paying || !(lines.length > 0 && cash >= total);
     renderQuickCash(total);
+    updateMobileCartBar();
   }
 
   function renderQuickCash(total) {
@@ -1263,12 +1280,14 @@
         method: 'POST',
         body: {
           cash,
+          discount: cartDiscount(),
           buyer: (el.buyer?.value || '').trim(),
           items: lines.map(({ p, u, qty }) => ({ id: p.id, unitId: u.id, qty })),
         },
       });
       cart.clear();
       if (el.buyer) el.buyer.value = '';
+      if (el.discount) el.discount.value = '';
       el.cash.value = '';
       applyProducts(data.products);
       openReceipt(data.transaction, false);
@@ -1313,7 +1332,10 @@
     const when = fmtDateTime(tx.date);
     const qtyTotal = roundQty(tx.items.reduce((s, i) => s + (Number(i.qty) || 0), 0));
     const contact = [settings.address, settings.phone && `Telp. ${settings.phone}`].filter(Boolean);
-    const fillerCount = Math.max(0, MIN_RECEIPT_ROWS - tx.items.length);
+    const discount = Math.max(0, Math.round(Number(tx.discount) || 0));
+    const subtotal = Number(tx.subtotal) > 0 ? Math.round(Number(tx.subtotal)) : Math.round((Number(tx.total) || 0) + discount);
+    const minRows = discount > 0 ? Math.max(1, MIN_RECEIPT_ROWS - 1) : MIN_RECEIPT_ROWS;
+    const fillerCount = Math.max(0, minRows - tx.items.length);
     const fillerRows = Array.from({ length: fillerCount }, () =>
       `<tr class="r-empty-row" aria-hidden="true"><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>`
     ).join('');
@@ -1358,6 +1380,7 @@
         </div>
         <div class="r-sum">
           <div><span>Jumlah item</span><span>${fmtQty(qtyTotal)}</span></div>
+          ${discount > 0 ? `<div><span>Subtotal</span><span>${rp(subtotal)}</span></div><div class="r-disc"><span>Potongan</span><span>−${rp(discount)}</span></div>` : ''}
           <div class="grand"><span>Total</span><span>${rp(tx.total)}</span></div>
           <div><span>Tunai</span><span>${rp(tx.cash)}</span></div>
           <div><span>Kembalian</span><span>${rp(tx.change)}</span></div>
@@ -1441,7 +1464,10 @@
       const { prodName, unit } = receiptItemParts(i);
       return { i, prodName, unit, lines: wrap(F.td, prodName, nameMax) };
     });
-    const fillerCount = Math.max(0, MIN_RECEIPT_ROWS - rows.length);
+    const discount = Math.max(0, Math.round(Number(tx.discount) || 0));
+    const subtotal = Number(tx.subtotal) > 0 ? Math.round(Number(tx.subtotal)) : Math.round((Number(tx.total) || 0) + discount);
+    const minRows = discount > 0 ? Math.max(1, MIN_RECEIPT_ROWS - 1) : MIN_RECEIPT_ROWS;
+    const fillerCount = Math.max(0, minRows - rows.length);
     const emptyRowH = 24;
     const thH = 5 + LH(9.5) + 6;
     const rowsH = rows.reduce((s, r) => s + 10 + r.lines.length * tdLH, 0) + fillerCount * emptyRowH;
@@ -1451,7 +1477,8 @@
     const noteH = LH(15.5) + 3 + noteLines.length * LH(11);
     const sumRowH = LH(12), grandInner = LH(19);
     const grandH = 1 + 6 + grandInner + 6 + 1;
-    const sumH = sumRowH + 2 + 4 + grandH + 4 + 2 + sumRowH + 2 + sumRowH;
+    const topSumRows = discount > 0 ? 3 : 1;
+    const sumH = topSumRows * sumRowH + (topSumRows - 1) * 2 + 2 + 4 + grandH + 4 + 2 + sumRowH + 2 + sumRowH;
     const bottomContentH = Math.max(noteH, sumH);
     const bottomH = 1.5 + 10 + bottomContentH;
 
@@ -1565,12 +1592,18 @@
 
     const sx = x1 - 260;
     let sy = bcBottom - sumH;
-    const sumRow = (k, v) => {
+    const sumRow = (k, v, valColor = INK) => {
       text(k, sx, sy + sumRowH / 2, F.sum, SOFT);
-      text(v, x1, sy + sumRowH / 2, F.sum, INK, 'right');
+      text(v, x1, sy + sumRowH / 2, F.sum, valColor, 'right');
       sy += sumRowH;
     };
     sumRow('Jumlah item', fmtQty(tx.items.reduce((s, i) => s + (Number(i.qty) || 0), 0)));
+    if (discount > 0) {
+      sy += 2;
+      sumRow('Subtotal', rp(subtotal));
+      sy += 2;
+      sumRow('Potongan', `−${rp(discount)}`, DANGER);
+    }
     sy += 2 + 4;
     rule(sx, sy + 0.5, x1, RULE, 1);
     const base = sy + 1 + 6 + grandInner / 2 + 7;
@@ -1616,6 +1649,7 @@
   function newTransaction() {
     cart.clear();
     if (el.buyer) el.buyer.value = '';
+    if (el.discount) el.discount.value = '';
     el.cash.value = '';
     renderCart();
     closeModals();
@@ -2466,7 +2500,7 @@
             <div class="hrow-top">
               <span class="hrow-no">${esc(tx.no)}</span>
               ${tx.voided ? '<span class="pill void">Dibatalkan</span>' : ''}
-              <span class="hrow-meta">${fmtDateTime(tx.date)}${tx.buyer ? ` · Pembeli: ${esc(tx.buyer)}` : ''}${tx.cashier ? ` · Kasir: ${esc(tx.cashier)}` : ''}</span>
+              <span class="hrow-meta">${fmtDateTime(tx.date)}${tx.buyer ? ` · Pembeli: ${esc(tx.buyer)}` : ''}${tx.cashier ? ` · Kasir: ${esc(tx.cashier)}` : ''}${tx.discount > 0 ? ` · Potongan: ${rp(tx.discount)}` : ''}</span>
             </div>
             <div class="hrow-items">${fmtQty(qtyTotal)} item · ${esc(preview)}${esc(extra)}</div>
           </div>
@@ -2519,19 +2553,23 @@
   /* ---------- Export Data (CSV & XLSX) ---------- */
   function buildExportDataset() {
     const valid = filteredHistory().filter((tx) => !tx.voided);
-    const headers = ['No. Struk', 'Tanggal', 'Pembeli', 'Kasir', 'Nama Barang', 'Jumlah', 'Harga Satuan', 'Total', 'Tunai', 'Kembalian'];
+    const headers = ['No. Struk', 'Tanggal', 'Pembeli', 'Kasir', 'Nama Barang', 'Jumlah', 'Harga Satuan', 'Total', 'Potongan', 'Tunai', 'Kembalian'];
     const rows = [];
 
     for (const tx of valid) {
       const items = tx.items || [];
+      let remDiscount = Math.max(0, Math.round(Number(tx.discount) || 0));
       let remCash = Math.round(Number(tx.cash) || 0);
       items.forEach((item, idx) => {
         const isLast = idx === items.length - 1;
         const qty = roundQty(Number(item.qty) || 0);
         const unitPrice = Math.round(Number(item.price) || 0);
         const lineTotal = Math.round(Number(item.total) || (unitPrice * qty));
-        const rowCash = isLast ? remCash : Math.min(remCash, lineTotal);
-        const rowChange = isLast ? Math.max(0, remCash - lineTotal) : 0;
+        const rowDiscount = isLast ? remDiscount : Math.min(remDiscount, lineTotal);
+        remDiscount = Math.max(0, remDiscount - rowDiscount);
+        const netLine = Math.max(0, lineTotal - rowDiscount);
+        const rowCash = isLast ? remCash : Math.min(remCash, netLine);
+        const rowChange = isLast ? Math.max(0, remCash - netLine) : 0;
         remCash = Math.max(0, remCash - rowCash);
 
         const cleanName = String(item.name || '').replace(/\u00a0/g, ' ').trim();
@@ -2544,6 +2582,7 @@
           qty,
           unitPrice,
           lineTotal,
+          rowDiscount,
           rowCash,
           rowChange,
         ]);
@@ -3101,9 +3140,31 @@
   });
 
   $('#btnClear').addEventListener('click', () => {
-    if (!cart.size && !(el.buyer?.value || '').trim()) return;
-    cart.clear(); if (el.buyer) el.buyer.value = ''; el.cash.value = ''; renderCart(); toast('Pesanan dikosongkan');
+    if (!cart.size && !(el.buyer?.value || '').trim() && !digits(el.discount?.value || '')) return;
+    cart.clear();
+    if (el.buyer) el.buyer.value = '';
+    if (el.discount) el.discount.value = '';
+    el.cash.value = '';
+    renderCart();
+    toast('Pesanan dikosongkan');
   });
+
+  if (el.discount) {
+    el.discount.addEventListener('input', () => {
+      const v = digits(el.discount.value);
+      el.discount.value = v ? num(v) : '';
+      renderTotals();
+    });
+    el.discount.addEventListener('change', () => {
+      const sub = cartSubtotal();
+      const raw = digits(el.discount.value);
+      if (sub > 0 && raw > sub) {
+        el.discount.value = num(sub);
+        renderTotals();
+        toast('Potongan maksimal sebesar total belanja');
+      }
+    });
+  }
 
   el.cash.addEventListener('input', () => {
     const v = digits(el.cash.value);

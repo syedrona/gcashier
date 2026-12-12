@@ -13,6 +13,7 @@ module.exports = async function handler(req, res) {
 
     const body = await readBody(req);
     const cash = Math.floor(Number(body.cash) || 0);
+    const discount = Math.max(0, Math.floor(Number(body.discount) || 0));
     const buyer = String(body.buyer || '').trim().slice(0, 120);
     const rawItems = Array.isArray(body.items) ? body.items : [];
     const items = rawItems
@@ -31,6 +32,7 @@ module.exports = async function handler(req, res) {
       p_cash: cash,
       p_items: items,
       p_buyer: buyer,
+      p_discount: discount,
     });
 
     const products = await sb.getProducts();
