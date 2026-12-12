@@ -2078,10 +2078,6 @@
           <input class="input" data-pf="category" list="catList" placeholder="Kategori" required />
         </label>
         <label class="field">
-          <span class="label">Harga jual (opsional)</span>
-          <input class="input" data-pf="price" inputmode="numeric" placeholder="Rp0" />
-        </label>
-        <label class="field">
           <span class="label">Stok masuk</span>
           <input class="input" data-pf="stock" inputmode="decimal" placeholder="Mis. 10 / 2.5" required />
         </label>
@@ -2145,7 +2141,6 @@
     if (!row) return;
     const nameInp = $('[data-pf="name"]', row);
     const catInp = $('[data-pf="category"]', row);
-    const priceInp = $('[data-pf="price"]', row);
     const textWrap = $('[data-punit-text-wrap]', row);
     const selWrap = $('[data-punit-select-wrap]', row);
     const sel = $('[data-pf="unitId"]', row);
@@ -2184,8 +2179,6 @@
           return `<option value="${esc(u.id)}">${esc(u.unit || 'Satuan')}${esc(convTxt)}</option>`;
         }).join('');
         if (catInp) catInp.value = hit.category || 'Lainnya';
-        const firstU = units[0];
-        if (priceInp) priceInp.value = firstU && firstU.price > 0 ? num(firstU.price) : '';
       }
     } else {
       delete row.dataset.matchedPid;
@@ -3162,8 +3155,6 @@
     const row = t.closest('.pitem-card');
     if (pf === 'name') {
       syncPurchaseRowMatch(row);
-    } else if (pf === 'price') {
-      const v = digits(t.value); t.value = v ? num(v) : '';
     } else if (pf === 'cost') {
       const v = digits(t.value); t.value = v ? num(v) : '';
       updatePurchaseDraftSummary();
@@ -3179,12 +3170,6 @@
     if (pf === 'name') {
       syncPurchaseRowMatch(row);
     } else if (pf === 'unitId' && row?.dataset.matchedPid) {
-      const prod = findProduct(row.dataset.matchedPid);
-      if (prod) {
-        const u = getUnits(prod).find((x) => x.id === t.value);
-        const priceInp = $('[data-pf="price"]', row);
-        if (u && priceInp) priceInp.value = u.price > 0 ? num(u.price) : '';
-      }
       syncPurchaseRowStockMode(row);
     }
   });
@@ -3206,7 +3191,6 @@
       const name = ($('[data-pf="name"]', row)?.value || '').trim();
       const category = ($('[data-pf="category"]', row)?.value || '').trim() || 'Lainnya';
       const stock = parseDecimal($('[data-pf="stock"]', row)?.value || '');
-      const priceRaw = ($('[data-pf="price"]', row)?.value || '').trim();
       const cost = digits($('[data-pf="cost"]', row)?.value || '');
 
       if (!name) return toast(`Item #${i + 1}: Nama barang wajib diisi`);
@@ -3216,7 +3200,6 @@
       }
 
       const itemPayload = { name, category, stock, cost };
-      if (priceRaw !== '') itemPayload.price = digits(priceRaw);
       if (row.dataset.matchedPid) {
         itemPayload.productId = row.dataset.matchedPid;
         itemPayload.unitId = $('[data-pf="unitId"]', row)?.value || null;
