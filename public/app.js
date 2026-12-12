@@ -153,6 +153,17 @@
     if (!Number.isFinite(v) || v <= 0) return 0;
     return Math.floor(v * 1000 + 1e-9) / 1000;
   };
+  const floorWhole = (n) => {
+    const v = Number(n);
+    if (!Number.isFinite(v) || v <= 0) return 0;
+    return Math.floor(v + 1e-9);
+  };
+  const isWholeNumber = (n) => Number.isFinite(n) && Math.abs(n - Math.round(n)) < 1e-9;
+  const isCombinedUnit = (u) => Boolean(u && Number(u.conversion) > 1);
+  const sanitizeIntInput = (s) => {
+    const raw = String(s ?? '').replace(/\D/g, '');
+    return raw === '' ? '' : String(parseInt(raw, 10));
+  };
   const fmtQty = (n) => roundQty(n).toLocaleString('id-ID', { useGrouping: false, maximumFractionDigits: 3 });
   const fmtQtyGrouped = (n) => roundQty(n).toLocaleString('id-ID', { maximumFractionDigits: 3 });
   const fmtStockInput = (n) => String(roundQty(n));
@@ -576,7 +587,7 @@
   };
   const maxQtyForUnit = (p, u) => {
     const avail = Math.max(0, roundQty(p.stock - productUsedBase(p.id, u.id)));
-    return u.conversion === 1 ? avail : floorQty(avail / u.conversion);
+    return isCombinedUnit(u) ? floorWhole(avail / u.conversion) : avail;
   };
   const productCartTotalQty = (productId) => {
     let total = 0;
@@ -1035,15 +1046,19 @@
       const [bg, fg] = tint(p.category);
       const units = getUnits(p);
       const sel = getSelectedUnit(p);
+      const selStock = isCombinedUnit(sel) ? floorWhole(sel.stock) : roundQty(sel.stock);
       const qtyInCart = productCartTotalQty(p.id);
-      const st = stockState(sel.stock);
+      const st = stockState(selStock);
       const unpriced = sel.price <= 0;
-      const stockText = st === 'out' ? 'Habis' : st === 'low' ? `Sisa ${fmtQty(sel.stock)}` : `Stok ${fmtQty(sel.stock)}`;
+      const stockText = st === 'out' ? 'Habis' : st === 'low' ? `Sisa ${fmtQty(selStock)}` : `Stok ${fmtQty(selStock)}`;
       const unitArea = units.length > 1
-        ? `<div class="card-units">${units.map((u) => `
-            <button type="button" class="unit-pill${u.id === sel.id ? ' active' : ''}${u.stock <= 0 ? ' out' : ''}" data-pick-unit="${esc(u.id)}" data-pid="${esc(p.id)}">
+        ? `<div class="card-units">${units.map((u) => {
+            const uStock = isCombinedUnit(u) ? floorWhole(u.stock) : roundQty(u.stock);
+            return `
+            <button type="button" class="unit-pill${u.id === sel.id ? ' active' : ''}${uStock <= 0 ? ' out' : ''}" data-pick-unit="${esc(u.id)}" data-pid="${esc(p.id)}">
               ${esc(u.unit || 'Satuan')}
-            </button>`).join('')}</div>`
+            </button>`;
+          }).join('')}</div>`
         : `<span class="unit">${esc(sel.unit || '—')}</span>`;
 
       return `<div class="card${qtyInCart ? ' in-cart' : ''}${st === 'out' ? ' out-of-stock' : ''}${unpriced ? ' unpriced' : ''}" role="button" tabindex="0" data-id="${esc(p.id)}" style="animation-delay:${Math.min(i, 16) * 16}ms">
@@ -1130,15 +1145,21 @@
       cart.delete(unitId);
     } else {
       const { p, u } = found;
+      if (isCombinedUnit(u) && !isWholeNumber(cleanQty)) {
+        toast(`Jumlah untuk satuan gabungan (${u.unit || 'gabungan'}) harus bilangan bulat`);
+        renderCart();
+        return;
+      }
+      const nextQty = isCombinedUnit(u) ? Math.round(cleanQty) : cleanQty;
       const maxQ = maxQtyForUnit(p, u);
       if (maxQ <= 0) {
         cart.delete(unitId);
         toast(`Stok ${fullName(p, u)} habis`);
-      } else if (cleanQty > maxQ) {
+      } else if (nextQty > maxQ) {
         cart.set(unitId, maxQ);
         toast(`Stok ${fullName(p, u)} tersisa ${fmtQty(maxQ)}`);
       } else {
-        cart.set(unitId, Math.min(cleanQty, 9999));
+        cart.set(unitId, Math.min(nextQty, 9999));
       }
     }
     renderCart();
@@ -1156,17 +1177,18 @@
         <span>Pilih barang di katalog di bawah untuk mulai transaksi</span></div>`;
     } else {
       el.cartItems.innerHTML = lines.map(({ p, u, qty }) => {
+        const combined = isCombinedUnit(u);
         const maxQ = maxQtyForUnit(p, u);
         return `
         <div class="item" data-uid="${esc(u.id)}">
           <div>
             <div class="item-name">${esc(p.name)}${u.unit ? ` <span class="muted">(${esc(u.unit)})</span>` : ''}</div>
-            <div class="item-sub">${rp(u.price)} · Sisa maks ${fmtQty(maxQ)}${u.conversion > 1 ? ` (isi ${u.conversion})` : ''}</div>
+            <div class="item-sub">${rp(u.price)} · Sisa maks ${fmtQty(maxQ)}${combined ? ` (isi ${u.conversion})` : ''}</div>
           </div>
           <div class="item-total">${rp(Math.round(u.price * qty))}</div>
           <div class="stepper">
             <button data-act="dec" aria-label="Kurangi">−</button>
-            <input data-act="qty" value="${fmtStockInput(qty)}" inputmode="decimal" aria-label="Jumlah" />
+            <input data-act="qty" value="${combined ? String(Math.round(qty)) : fmtStockInput(qty)}" inputmode="${combined ? 'numeric' : 'decimal'}" aria-label="Jumlah" />
             <button data-act="inc" aria-label="Tambah"${qty >= maxQ ? ' disabled' : ''}>+</button>
           </div>
           <button class="remove" data-act="remove">Hapus</button>
@@ -2091,6 +2113,34 @@
     }
   }
 
+  function syncPurchaseRowStockMode(row) {
+    if (!row) return;
+    const stockInp = $('[data-pf="stock"]', row);
+    const sel = $('[data-pf="unitId"]', row);
+    let combined = false;
+    if (row.dataset.matchedPid && sel) {
+      const prod = findProduct(row.dataset.matchedPid);
+      if (prod) {
+        const u = getUnits(prod).find((x) => x.id === sel.value);
+        combined = isCombinedUnit(u);
+      }
+    }
+    if (combined) {
+      row.dataset.intOnly = '1';
+      if (stockInp) {
+        stockInp.setAttribute('inputmode', 'numeric');
+        stockInp.placeholder = 'Bulat (mis. 5)';
+        if (stockInp.value) stockInp.value = sanitizeIntInput(stockInp.value);
+      }
+    } else {
+      delete row.dataset.intOnly;
+      if (stockInp) {
+        stockInp.setAttribute('inputmode', 'decimal');
+        stockInp.placeholder = 'Mis. 10 / 2.5';
+      }
+    }
+  }
+
   function syncPurchaseRowMatch(row) {
     if (!row) return;
     const nameInp = $('[data-pf="name"]', row);
@@ -2112,6 +2162,7 @@
       if (statusEl) { statusEl.hidden = true; statusEl.className = 'pitem-status'; statusEl.textContent = ''; }
       if (textWrap) textWrap.hidden = false;
       if (selWrap) selWrap.hidden = true;
+      syncPurchaseRowStockMode(row);
       return;
     }
 
@@ -2146,6 +2197,7 @@
       if (textWrap) textWrap.hidden = false;
       if (selWrap) selWrap.hidden = true;
     }
+    syncPurchaseRowStockMode(row);
   }
 
   function syncAllPurchaseRowMatches() {
@@ -2616,7 +2668,9 @@
             </button>
           </div>
           ${extraUnits.map((u) => {
-            const ust = stockState(u.stock);
+            const combined = isCombinedUnit(u);
+            const uStock = combined ? floorWhole(u.stock) : roundQty(u.stock);
+            const ust = stockState(uStock);
             return `
             <div class="unit-subrow" data-pid="${esc(p.id)}" data-uid="${esc(u.id)}">
               <span class="unit-branch" aria-hidden="true">↳</span>
@@ -2628,7 +2682,7 @@
               </div>
               <input data-ufield="price" class="${u.price <= 0 ? 'price-unset' : ''}" inputmode="numeric" value="${u.price > 0 ? num(u.price) : ''}" placeholder="Isi harga" aria-label="Harga satuan tambahan" />
               <div class="stock-cell${ust !== 'ok' ? ' ' + ust : ''}">
-                <input data-ufield="stock" inputmode="decimal" value="${fmtStockInput(u.stock)}" aria-label="Stok satuan tambahan" />
+                <input data-ufield="stock" inputmode="${combined ? 'numeric' : 'decimal'}" value="${combined ? String(uStock) : fmtStockInput(uStock)}" title="${combined ? 'Jumlah satuan gabungan utuh (sisa eceran tetap dipertahankan saat diubah)' : 'Stok satuan tambahan'}" aria-label="Stok satuan tambahan" />
                 <button type="button" class="restock" data-pact="restock-unit" title="Tambah stok dalam satuan ${esc(u.unit)}" aria-label="Tambah stok satuan">+</button>
               </div>
               <button type="button" class="del" data-pact="del-unit" title="Hapus satuan ${esc(u.unit)}" aria-label="Hapus satuan">
@@ -3036,7 +3090,11 @@
   });
   el.cartItems.addEventListener('input', (e) => {
     if (e.target.dataset.act !== 'qty') return;
-    e.target.value = sanitizeDecimalInput(e.target.value);
+    const uid = e.target.closest('.item')?.dataset.uid;
+    const found = uid ? findUnit(uid) : null;
+    e.target.value = found && isCombinedUnit(found.u)
+      ? sanitizeIntInput(e.target.value)
+      : sanitizeDecimalInput(e.target.value);
   });
   el.cartItems.addEventListener('change', (e) => {
     if (e.target.dataset.act !== 'qty') return;
@@ -3110,7 +3168,7 @@
       const v = digits(t.value); t.value = v ? num(v) : '';
       updatePurchaseDraftSummary();
     } else if (pf === 'stock') {
-      t.value = sanitizeDecimalInput(t.value);
+      t.value = row?.dataset.intOnly === '1' ? sanitizeIntInput(t.value) : sanitizeDecimalInput(t.value);
     }
   });
   pItemsEl.addEventListener('change', (e) => {
@@ -3127,6 +3185,7 @@
         const priceInp = $('[data-pf="price"]', row);
         if (u && priceInp) priceInp.value = u.price > 0 ? num(u.price) : '';
       }
+      syncPurchaseRowStockMode(row);
     }
   });
   pForm.addEventListener('submit', async (e) => {
@@ -3152,6 +3211,9 @@
 
       if (!name) return toast(`Item #${i + 1}: Nama barang wajib diisi`);
       if (!Number.isFinite(stock) || stock <= 0) return toast(`Item #${i + 1}: Masukkan jumlah stok masuk lebih dari 0`);
+      if (row.dataset.intOnly === '1' && !isWholeNumber(stock)) {
+        return toast(`Item #${i + 1}: Jumlah untuk satuan gabungan harus bilangan bulat`);
+      }
 
       const itemPayload = { name, category, stock, cost };
       if (priceRaw !== '') itemPayload.price = digits(priceRaw);
@@ -3379,8 +3441,14 @@
     const target = e.target;
     if (target.dataset.f === 'price' || target.dataset.ufield === 'price' || target.name === 'price') {
       const v = digits(target.value); target.value = v ? num(v) : '';
-    } else if (target.dataset.f === 'stock' || target.dataset.ufield === 'stock') {
+    } else if (target.dataset.f === 'stock') {
       target.value = sanitizeDecimalInput(target.value);
+    } else if (target.dataset.ufield === 'stock') {
+      const sub = target.closest('.unit-subrow');
+      const found = sub ? findUnit(sub.dataset.uid) : null;
+      target.value = found && isCombinedUnit(found.u)
+        ? sanitizeIntInput(target.value)
+        : sanitizeDecimalInput(target.value);
     } else if (target.dataset.ufield === 'conversion' || target.name === 'conversion') {
       const raw = target.value.replace(/\D/g, '');
       target.value = raw === '' ? '' : String(parseInt(raw, 10));
@@ -3410,8 +3478,16 @@
         body.price = digits(e.target.value);
       } else if (uf === 'stock') {
         const v = parseDecimal(e.target.value);
-        if (Number.isNaN(v)) { e.target.value = fmtStockInput(u.stock); return toast('Stok tidak valid'); }
-        body.stock = v;
+        const combined = isCombinedUnit(u);
+        if (Number.isNaN(v)) {
+          e.target.value = combined ? String(floorWhole(u.stock)) : fmtStockInput(u.stock);
+          return toast('Stok tidak valid');
+        }
+        if (combined && !isWholeNumber(v)) {
+          e.target.value = String(floorWhole(u.stock));
+          return toast('Stok satuan gabungan harus bilangan bulat');
+        }
+        body.stock = combined ? Math.round(v) : v;
       }
 
       try {
@@ -3527,16 +3603,22 @@
         const found = findUnit(sub.dataset.uid);
         if (!found) return;
         const { p, u } = found;
-        const raw = prompt(`Tambah stok "${p.name}" dalam satuan ${u.unit} (isi ${u.conversion}, stok saat ini: ${fmtQty(u.stock)} ${u.unit}):`, '1');
+        const combined = isCombinedUnit(u);
+        const curDisplay = combined ? String(floorWhole(u.stock)) : fmtQty(u.stock);
+        const raw = prompt(`Tambah stok "${p.name}" dalam satuan ${u.unit} (isi ${u.conversion}, stok saat ini: ${curDisplay} ${u.unit}):`, '1');
         if (raw === null) return;
         const add = parseDecimal(raw);
         if (!Number.isFinite(add) || add <= 0) return toast('Masukkan jumlah stok lebih dari 0');
+        if (combined && !isWholeNumber(add)) {
+          return toast(`Jumlah restok untuk satuan gabungan (${u.unit}) harus bilangan bulat`);
+        }
+        const addVal = combined ? Math.round(add) : add;
         try {
-          const data = await api('/api/products', { method: 'POST', body: { action: 'restock', id: p.id, unitId: u.id, add } });
+          const data = await api('/api/products', { method: 'POST', body: { action: 'restock', id: p.id, unitId: u.id, add: addVal } });
           applyProducts(data.products);
           renderProductList();
-          const addedBase = data.addedBase !== undefined ? data.addedBase : roundQty(add * u.conversion);
-          toast(`Stok ${p.name} +${fmtQty(add)} ${u.unit} (+${fmtQty(addedBase)} satuan dasar)`);
+          const addedBase = data.addedBase !== undefined ? data.addedBase : roundQty(addVal * u.conversion);
+          toast(`Stok ${p.name} +${fmtQty(addVal)} ${u.unit} (+${fmtQty(addedBase)} satuan dasar)`);
         } catch (err) {
           toast(err.message);
         }

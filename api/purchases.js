@@ -79,6 +79,28 @@ module.exports = async function handler(req, res) {
       }
 
       const existingProducts = await sb.getProducts();
+
+      // Validasi seluruh satuan gabungan harus bilangan bulat sebelum mengubah database
+      for (let i = 0; i < normalizedItems.length; i++) {
+        const it = normalizedItems[i];
+        let matched = it.productId ? existingProducts.find((p) => p.id === it.productId) || null : null;
+        if (!matched && it.name) {
+          matched = existingProducts.find((p) => p.name.trim().toLowerCase() === it.name.toLowerCase()) || null;
+        }
+        if (matched) {
+          const units = Array.isArray(matched.units) ? matched.units : [];
+          let targetUnit = it.unitId ? units.find((u) => u.id === it.unitId) : null;
+          if (!targetUnit && it.unitInput) {
+            targetUnit = units.find((u) => u.unit.trim().toLowerCase() === it.unitInput.toLowerCase()) || null;
+          }
+          if (targetUnit && Number(targetUnit.conversion) > 1 && !sb.isWholeNumber(it.qty)) {
+            return sendJson(res, 400, {
+              error: `Item #${i + 1}: Jumlah untuk satuan gabungan (${targetUnit.unit}) harus bilangan bulat`,
+            });
+          }
+        }
+      }
+
       let maxOrder = existingProducts.reduce((m, p) => Math.max(m, Number(p.sort_order) || 0), 0);
       const batchId = uid('pbatch_');
       const createdAt = new Date().toISOString();

@@ -85,6 +85,10 @@ module.exports = async function handler(req, res) {
           }
         }
 
+        if (conversion > 1 && !sb.isWholeNumber(add)) {
+          return sendJson(res, 400, { error: `Jumlah restok untuk satuan gabungan (${unitName}) harus bilangan bulat` });
+        }
+
         const addBase = sb.roundStock(add * conversion);
         if (addBase <= 0) return sendJson(res, 400, { error: 'Masukkan jumlah stok lebih dari 0' });
         const nextStock = sb.roundStock(prevStock + addBase);
@@ -135,11 +139,15 @@ module.exports = async function handler(req, res) {
         // Jika pengguna sekaligus mengisi stok target untuk satuan baru ini
         if (body.stock !== undefined && body.stock !== '' && body.stock !== null) {
           const targetUnitStock = sb.parseStockInput(body.stock);
-          if (Number.isFinite(targetUnitStock) && targetUnitStock >= 0) {
-            await sb.update('products', `id=eq.${encodeURIComponent(productId)}`, {
-              stock: sb.roundStock(targetUnitStock * conversion),
-            });
+          if (!Number.isFinite(targetUnitStock) || targetUnitStock < 0) {
+            return sendJson(res, 400, { error: 'Stok tidak valid' });
           }
+          if (conversion > 1 && !sb.isWholeNumber(targetUnitStock)) {
+            return sendJson(res, 400, { error: 'Stok satuan gabungan harus bilangan bulat' });
+          }
+          await sb.update('products', `id=eq.${encodeURIComponent(productId)}`, {
+            stock: sb.roundStock(targetUnitStock * conversion),
+          });
         }
 
         await logProduct(
@@ -202,9 +210,22 @@ module.exports = async function handler(req, res) {
         if (body.stock !== undefined) {
           const st = sb.parseStockInput(body.stock);
           if (!Number.isFinite(st) || st < 0) return sendJson(res, 400, { error: 'Stok tidak valid' });
-          const nextBaseStock = sb.roundStock(st * nextConv);
-          prodPatch.stock = nextBaseStock;
-          changes.push(`Stok ${unitPatch.unit || cur.unit} jadi ${fmtNum(st)} (dasar ${fmtNum(prevBaseStock)} → ${fmtNum(nextBaseStock)})`);
+          if (nextConv > 1) {
+            if (!sb.isWholeNumber(st)) {
+              return sendJson(res, 400, { error: `Stok satuan gabungan (${unitPatch.unit || cur.unit}) harus bilangan bulat` });
+            }
+            const stInt = Math.round(st);
+            const prevWhole = sb.floorWhole(prevBaseStock / nextConv);
+            const remainder = sb.roundStock(prevBaseStock - prevWhole * nextConv);
+            const nextBaseStock = sb.roundStock(stInt * nextConv + remainder);
+            prodPatch.stock = nextBaseStock;
+            const remTxt = remainder > 0 ? ` + sisa ${fmtNum(remainder)} ${prod.unit || 'dasar'}` : '';
+            changes.push(`Stok ${unitPatch.unit || cur.unit} jadi ${stInt}${remTxt} (dasar ${fmtNum(prevBaseStock)} → ${fmtNum(nextBaseStock)})`);
+          } else {
+            const nextBaseStock = sb.roundStock(st);
+            prodPatch.stock = nextBaseStock;
+            changes.push(`Stok ${unitPatch.unit || cur.unit} jadi ${fmtNum(st)} (dasar ${fmtNum(prevBaseStock)} → ${fmtNum(nextBaseStock)})`);
+          }
         }
         if (Object.keys(prodPatch).length) {
           await sb.update('products', `id=eq.${encodeURIComponent(cur.product_id)}`, prodPatch);

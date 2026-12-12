@@ -244,6 +244,11 @@ begin
       end if;
     end if;
 
+    if coalesce(v_unit.conversion, 1) > 1 and v_qty <> trunc(v_qty) then
+      select * into v_prod from public.products where id = v_pid;
+      raise exception 'INTEGER_QTY_REQUIRED:%:%', coalesce(v_prod.name, v_pid), coalesce(v_unit.unit, '');
+    end if;
+
     if coalesce(v_unit.price, 0) <= 0 then
       select * into v_prod from public.products where id = v_pid;
       raise exception 'PRICE_NOT_SET:%', coalesce(v_prod.name, v_pid);
