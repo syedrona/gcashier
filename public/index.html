@@ -395,19 +395,21 @@
 
             <div class="cart-foot">
               <div class="row subtotal" id="subtotalRow" hidden><span>Subtotal</span><span id="subtotal">Rp0</span></div>
-              <label class="row discount-row">
-                <span>Potongan <span class="muted">(opsional)</span></span>
-                <div class="money-input sm">
-                  <span>−Rp</span>
-                  <input id="discount" inputmode="numeric" placeholder="0" autocomplete="off" />
-                </div>
-              </label>
               <div class="row total"><span>Total</span><span id="total">Rp0</span></div>
 
-              <label class="field">
-                <span class="label">Nama pembeli <span class="muted">(opsional)</span></span>
-                <input class="input cart-buyer-input" id="buyer" type="text" maxlength="120" placeholder="Kosongkan jika tidak perlu" autocomplete="off" />
-              </label>
+              <div class="cart-extras">
+                <label class="field">
+                  <span class="label">Pembeli <span class="muted">(opsional)</span></span>
+                  <input class="input cart-buyer-input" id="buyer" type="text" maxlength="120" placeholder="Nama pembeli" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span class="label">Potongan <span class="muted">(opsional)</span></span>
+                  <div class="money-input sm">
+                    <span>−Rp</span>
+                    <input id="discount" inputmode="numeric" placeholder="0" autocomplete="off" />
+                  </div>
+                </label>
+              </div>
 
               <label class="field">
                 <span class="label">Uang diterima</span>
